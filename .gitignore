@@ -1,0 +1,19 @@
+# 运行时与敏感凭证（严禁提交）
+auth_config.json
+user_states/
+.env
+*.log
+
+# 原始下载大文件与地形缓存瓦片
+data/raw/
+data/fao_raw/
+data/dem_tiles/
+
+# Python / 系统临时产物
+__pycache__/
+*.py[cod]
+*.pyo
+.DS_Store
+.pytest_cache/
+tmp/
+*.tmp

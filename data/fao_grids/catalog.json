@@ -1,0 +1,1083 @@
+{
+  "version": "20261204_v4",
+  "projection": "EPSG:3857",
+  "bounds": {
+    "lon_min": -180.0,
+    "lon_max": 180.0,
+    "lat_min": -60.0,
+    "lat_max": 80.0
+  },
+  "layers": {
+    "ca_gwsa_trend": {
+      "key": "ca_gwsa_trend",
+      "name": "中亚地下水储量变化 (2000–2024, 0.1°)",
+      "short_name": "💧 中亚地下水变化",
+      "group": "groundwater",
+      "domains": [
+        "groundwater",
+        "overview"
+      ],
+      "icon": "💧",
+      "unit": "cm",
+      "decimals": 2,
+      "source": "Figshare 33059351 (2000–2024 近期相对基准期)",
+      "resolution": "~10 km (0.1°)",
+      "bounds": {
+        "lon_min": -180.0,
+        "lon_max": 180.0,
+        "lat_min": -60.0,
+        "lat_max": 80.0
+      },
+      "encode_range": [
+        -300.0,
+        300.0
+      ],
+      "range": [
+        -120.0,
+        120.0
+      ],
+      "ticks": [
+        "-120",
+        "0",
+        "+120"
+      ],
+      "gradient_css": "linear-gradient(to right, #b91c1c, #fca5a5, #f8fafc, #7dd3fc, #1d4ed8)",
+      "default_style": {
+        "palette_id": "rdbu",
+        "min": -120.0,
+        "max": 120.0,
+        "filter_min": null,
+        "invert": false,
+        "smooth": true,
+        "opacity": 0.78
+      },
+      "raw_png_url": "data/fao_grids/ca_gwsa_trend_3857_raw.png?v=20261207_ca1",
+      "png_url": "data/fao_grids/ca_gwsa_trend_3857.png?v=20261207_ca1",
+      "values_url": "data/fao_grids/ca_gwsa_trend_values.json?v=20261207_ca1",
+      "stats": {
+        "valid_pct": 1.16,
+        "min": -2403.5381,
+        "p2": -229.8757,
+        "p50": -8.6002,
+        "mean": -11.4314,
+        "p98": 180.6071,
+        "max": 933.317
+      },
+      "year": "2000–2024",
+      "coverage": "中亚五国及周边 (45°E–95°E, 35°N–55°N)",
+      "description": "基于 Figshare 33059351 发布的 2000–2024 年 300 个逐月 0.1° 降尺度地下水储量异常 (GWSA) 栅格，计算近期 36 个月 (2022–2024) 均值相对于基准前 36 个月 (2000–2002) 均值的净变化量 (cm)。负值（红色）表示地下水持续亏损，正值（蓝色）表示储量回升，适用于评估灌区超采与气候变化下的含水层动态。"
+    },
+    "fao_gmia_pct": {
+      "key": "fao_gmia_pct",
+      "name": "灌溉耕地占比 (GMIA v5, c.2005)",
+      "short_name": "🌾 灌溉占比",
+      "group": "irrigation",
+      "domains": [
+        "agriculture",
+        "overview"
+      ],
+      "icon": "🌾",
+      "unit": "%",
+      "decimals": 1,
+      "source": "UN FAO AQUAMAPS GMIA v5 (基准 c.2005)",
+      "resolution": "~10 km (5 arc-min)",
+      "bounds": {
+        "lon_min": -180.0,
+        "lon_max": 180.0,
+        "lat_min": -60.0,
+        "lat_max": 80.0
+      },
+      "encode_range": [
+        0.0,
+        100.0
+      ],
+      "range": [
+        0.0,
+        80.0
+      ],
+      "ticks": [
+        "0",
+        "40",
+        "80+"
+      ],
+      "gradient_css": "linear-gradient(to right, #d9f99d, #4ade80, #16a34a, #14532d)",
+      "default_style": {
+        "palette_id": "greens",
+        "min": 0.0,
+        "max": 80.0,
+        "filter_min": 0.5,
+        "invert": false,
+        "smooth": true,
+        "opacity": 0.72
+      },
+      "raw_png_url": "data/fao_grids/fao_gmia_pct_3857_raw.png?v=20261204_v4",
+      "png_url": "data/fao_grids/fao_gmia_pct_3857.png?v=20261204_v4",
+      "values_url": "data/fao_grids/fao_gmia_pct_values.json?v=20261204_v4",
+      "stats": {
+        "valid_pct": 100.0,
+        "min": 0.0,
+        "p2": 0.0,
+        "p50": 0.0,
+        "mean": 0.588,
+        "p98": 7.857,
+        "max": 92.6853
+      },
+      "year": "c.2005 (2000–2008)",
+      "coverage": "全球陆地 (60°S–80°N)",
+      "description": "联合国粮农组织 UN FAO AQUAMAPS 全球灌溉面积图集 (GMIA v5，基准年 c.2005)，反映每个网格内配备灌溉设施的耕地面积百分比 (%)，是识别全球及中亚绿洲灌区空间格局的基础底图。"
+    },
+    "fao_gw_irrig_pct": {
+      "key": "fao_gw_irrig_pct",
+      "name": "地下水灌溉占比 (AQUASTAT, c.2005)",
+      "short_name": "💧 地下水灌溉",
+      "group": "irrigation",
+      "domains": [
+        "groundwater",
+        "agriculture",
+        "overview"
+      ],
+      "icon": "💧",
+      "unit": "%",
+      "decimals": 1,
+      "source": "UN FAO AQUASTAT PIASG (基准 c.2005)",
+      "resolution": "~8 km",
+      "bounds": {
+        "lon_min": -180.0,
+        "lon_max": 180.0,
+        "lat_min": -60.0,
+        "lat_max": 80.0
+      },
+      "encode_range": [
+        0.0,
+        100.0
+      ],
+      "range": [
+        0.0,
+        100.0
+      ],
+      "ticks": [
+        "0",
+        "50",
+        "100"
+      ],
+      "gradient_css": "linear-gradient(to right, #bae6fd, #38bdf8, #2563eb, #4338ca)",
+      "default_style": {
+        "palette_id": "blues_gw",
+        "min": 0.0,
+        "max": 100.0,
+        "filter_min": 0.5,
+        "invert": false,
+        "smooth": true,
+        "opacity": 0.72
+      },
+      "raw_png_url": "data/fao_grids/fao_gw_irrig_pct_3857_raw.png?v=20261204_v4",
+      "png_url": "data/fao_grids/fao_gw_irrig_pct_3857.png?v=20261204_v4",
+      "values_url": "data/fao_grids/fao_gw_irrig_pct_values.json?v=20261204_v4",
+      "stats": {
+        "valid_pct": 2.6,
+        "min": 0.0,
+        "p2": 0.0,
+        "p50": 22.8643,
+        "mean": 35.2831,
+        "p98": 99.4867,
+        "max": 100.0
+      },
+      "year": "c.2005 (2000–2008)",
+      "coverage": "全球陆地 (60°S–80°N)",
+      "description": "联合国粮农组织 UN FAO AQUASTAT / GMIA v5 (PIASG，基准年 c.2005)，表示配备灌溉面积中依赖地下水开采的比例 (%)。高值区（深蓝）对应地下水依赖型农业区，易受地下水位下降影响。"
+    },
+    "fao_salinity_hwsd": {
+      "key": "fao_salinity_hwsd",
+      "name": "土壤盐渍化限制等级 (HWSD v1.2, 2012)",
+      "short_name": "🧂 土壤盐渍化",
+      "group": "soil",
+      "domains": [
+        "agriculture",
+        "ecology",
+        "overview"
+      ],
+      "icon": "🧂",
+      "unit": "等级",
+      "decimals": 1,
+      "source": "UN FAO HWSD v1.2 (2012 发布)",
+      "resolution": "~10 km",
+      "bounds": {
+        "lon_min": -180.0,
+        "lon_max": 180.0,
+        "lat_min": -60.0,
+        "lat_max": 80.0
+      },
+      "encode_range": [
+        0.0,
+        5.0
+      ],
+      "range": [
+        1.0,
+        4.0
+      ],
+      "ticks": [
+        "1(轻/无)",
+        "2.5",
+        "4(极重)"
+      ],
+      "gradient_css": "linear-gradient(to right, #ffffb2, #fecc5c, #fd8d3c, #f03b20, #bd0026)",
+      "default_style": {
+        "palette_id": "ylorrd",
+        "min": 1.0,
+        "max": 4.0,
+        "filter_min": 1.1,
+        "invert": false,
+        "smooth": false,
+        "opacity": 0.72
+      },
+      "raw_png_url": "data/fao_grids/fao_salinity_hwsd_3857_raw.png?v=20261204_v4",
+      "png_url": "data/fao_grids/fao_salinity_hwsd_3857.png?v=20261204_v4",
+      "values_url": "data/fao_grids/fao_salinity_hwsd_values.json?v=20261204_v4",
+      "stats": {
+        "valid_pct": 21.6,
+        "min": 1.0,
+        "p2": 1.0,
+        "p50": 1.0,
+        "mean": 1.2027,
+        "p98": 3.0,
+        "max": 4.0
+      },
+      "year": "2012 (HWSD v1.2)",
+      "coverage": "全球陆地 (60°S–80°N)",
+      "description": "联合国粮农组织与 IIASA 联合发布的和谐世界土壤数据库 (HWSD v1.2，2012 年发布) SQ5 指标，按电导率与交换性钠百分比划分土壤盐渍化/碱化限制等级（1=无限制，2=轻度，3=中度，4=重度/极重度）。"
+    },
+    "fao_soil_ph": {
+      "key": "fao_soil_ph",
+      "name": "表层土壤酸碱度 pH (HWSD v1.2, 2012)",
+      "short_name": "🧪 土壤酸碱度",
+      "group": "soil",
+      "domains": [
+        "agriculture",
+        "overview"
+      ],
+      "icon": "🧪",
+      "unit": "pH",
+      "decimals": 1,
+      "source": "UN FAO HWSD v1.2 (2012 发布)",
+      "resolution": "~5 km",
+      "bounds": {
+        "lon_min": -180.0,
+        "lon_max": 180.0,
+        "lat_min": -60.0,
+        "lat_max": 80.0
+      },
+      "encode_range": [
+        2.0,
+        12.0
+      ],
+      "range": [
+        4.5,
+        9.0
+      ],
+      "ticks": [
+        "4.5",
+        "6.8",
+        "9.0"
+      ],
+      "gradient_css": "linear-gradient(to right, #2b83ba, #abdda4, #ffffbf, #fdae61, #d7191c)",
+      "default_style": {
+        "palette_id": "spectral",
+        "min": 4.5,
+        "max": 9.0,
+        "filter_min": null,
+        "invert": false,
+        "smooth": true,
+        "opacity": 0.72
+      },
+      "raw_png_url": "data/fao_grids/fao_soil_ph_3857_raw.png?v=20261204_v4",
+      "png_url": "data/fao_grids/fao_soil_ph_3857.png?v=20261204_v4",
+      "values_url": "data/fao_grids/fao_soil_ph_values.json?v=20261204_v4",
+      "stats": {
+        "valid_pct": 28.21,
+        "min": 3.275,
+        "p2": 4.3784,
+        "p50": 6.1929,
+        "mean": 6.2293,
+        "p98": 8.1,
+        "max": 10.0343
+      },
+      "year": "2012 (HWSD v1.2)",
+      "coverage": "全球陆地 (60°S–80°N)",
+      "description": "源自 UN FAO HWSD v1.2 (2012 年发布) 表层土壤 (0–30 cm) 水浸提酸碱度 (T_PH_H2O)。干旱半干旱区通常呈中性至偏碱性 (pH 7.5–8.8)，直接影响作物养分有效性及盐碱改良方案。"
+    },
+    "fao_cotton_yield": {
+      "key": "fao_cotton_yield",
+      "name": "棉花潜在单产 (GAEZ v4, 1981–2010)",
+      "short_name": "🌿 棉花单产",
+      "group": "crop",
+      "domains": [
+        "agriculture",
+        "overview"
+      ],
+      "icon": "🌿",
+      "unit": "t/ha",
+      "decimals": 2,
+      "source": "UN FAO GAEZ v4 (CRUTS32 1981–2010)",
+      "resolution": "~9 km",
+      "bounds": {
+        "lon_min": -180.0,
+        "lon_max": 180.0,
+        "lat_min": -60.0,
+        "lat_max": 80.0
+      },
+      "encode_range": [
+        0.0,
+        2.5
+      ],
+      "range": [
+        0.0,
+        1.5
+      ],
+      "ticks": [
+        "0.0",
+        "0.75",
+        "1.5+"
+      ],
+      "gradient_css": "linear-gradient(to right, #d9f99d, #4ade80, #16a34a, #14532d)",
+      "default_style": {
+        "palette_id": "greens",
+        "min": 0.0,
+        "max": 1.5,
+        "filter_min": 0.02,
+        "invert": false,
+        "smooth": true,
+        "opacity": 0.72
+      },
+      "raw_png_url": "data/fao_grids/fao_cotton_yield_3857_raw.png?v=20261204_v4",
+      "png_url": "data/fao_grids/fao_cotton_yield_3857.png?v=20261204_v4",
+      "values_url": "data/fao_grids/fao_cotton_yield_values.json?v=20261204_v4",
+      "stats": {
+        "valid_pct": 15.81,
+        "min": 0.0,
+        "p2": 0.0,
+        "p50": 0.162,
+        "mean": 0.3816,
+        "p98": 1.3157,
+        "max": 1.7371
+      },
+      "year": "1981–2010",
+      "coverage": "全球陆地 (60°S–80°N)",
+      "description": "源自 UN FAO 全球农业生态区划模型 GAEZ v4，基于 CRUTS32 1981–2010 气候基准评估的棉花高投入情景下潜在单产 (t/ha)。可用于对标中亚乌兹别克斯坦、土库曼斯坦及新疆棉区生产潜力。"
+    },
+    "fao_wheat_yield": {
+      "key": "fao_wheat_yield",
+      "name": "小麦实际单产 (GAEZ v4, 2010)",
+      "short_name": "🌾 小麦单产",
+      "group": "crop",
+      "domains": [
+        "agriculture",
+        "overview"
+      ],
+      "icon": "🌾",
+      "unit": "t/ha",
+      "decimals": 2,
+      "source": "UN FAO GAEZ v4 (2010 年实测/统计)",
+      "resolution": "~9 km",
+      "bounds": {
+        "lon_min": -180.0,
+        "lon_max": 180.0,
+        "lat_min": -60.0,
+        "lat_max": 80.0
+      },
+      "encode_range": [
+        0.0,
+        13.0
+      ],
+      "range": [
+        0.0,
+        8.0
+      ],
+      "ticks": [
+        "0",
+        "4",
+        "8+"
+      ],
+      "gradient_css": "linear-gradient(to right, #d9f99d, #4ade80, #16a34a, #14532d)",
+      "default_style": {
+        "palette_id": "greens",
+        "min": 0.0,
+        "max": 8.0,
+        "filter_min": 0.05,
+        "invert": false,
+        "smooth": true,
+        "opacity": 0.72
+      },
+      "raw_png_url": "data/fao_grids/fao_wheat_yield_3857_raw.png?v=20261204_v4",
+      "png_url": "data/fao_grids/fao_wheat_yield_3857.png?v=20261204_v4",
+      "values_url": "data/fao_grids/fao_wheat_yield_values.json?v=20261204_v4",
+      "stats": {
+        "valid_pct": 9.12,
+        "min": 0.297,
+        "p2": 0.7411,
+        "p50": 2.5165,
+        "mean": 2.8085,
+        "p98": 7.1325,
+        "max": 10.3242
+      },
+      "year": "2010",
+      "coverage": "全球陆地 (60°S–80°N)",
+      "description": "源自 UN FAO GAEZ v4 降尺度作物产量网格 (whe_2010_yld，2010 年基准)，反映小麦实际单位面积产量 (t/ha)，用于评估粮食主产区水土匹配度与粮食安全保障能力。"
+    },
+    "fao_water_stress": {
+      "key": "fao_water_stress",
+      "name": "全球水资源压力指数 (SDG 6.4.2, 2015–2020)",
+      "short_name": "🚨 水资源压力",
+      "group": "water",
+      "domains": [
+        "discharge",
+        "wefe",
+        "overview"
+      ],
+      "icon": "🚨",
+      "unit": "%",
+      "decimals": 1,
+      "source": "UN FAO GDVI / SDG 6.4.2 (2015–2020)",
+      "resolution": "~5 km",
+      "bounds": {
+        "lon_min": -180.0,
+        "lon_max": 180.0,
+        "lat_min": -60.0,
+        "lat_max": 80.0
+      },
+      "encode_range": [
+        0.0,
+        100.0
+      ],
+      "range": [
+        0.0,
+        100.0
+      ],
+      "ticks": [
+        "0",
+        "50",
+        "100"
+      ],
+      "gradient_css": "linear-gradient(to right, #ffffb2, #fecc5c, #fd8d3c, #f03b20, #bd0026)",
+      "default_style": {
+        "palette_id": "ylorrd",
+        "min": 0.0,
+        "max": 100.0,
+        "filter_min": null,
+        "invert": false,
+        "smooth": true,
+        "opacity": 0.72
+      },
+      "raw_png_url": "data/fao_grids/fao_water_stress_3857_raw.png?v=20261204_v4",
+      "png_url": "data/fao_grids/fao_water_stress_3857.png?v=20261204_v4",
+      "values_url": "data/fao_grids/fao_water_stress_values.json?v=20261204_v4",
+      "stats": {
+        "valid_pct": 30.03,
+        "min": 0.0,
+        "p2": 0.0,
+        "p50": 6.0225,
+        "mean": 20.6965,
+        "p98": 100.0,
+        "max": 100.0
+      },
+      "year": "2015–2020",
+      "coverage": "全球陆地 (60°S–80°N)",
+      "description": "联合国可持续发展目标 SDG 6.4.2 淡水取用压力指标 (UN FAO GDVI，2015–2020 基准)，定义为人类各部门淡水总取水量占扣除环境流量需求后可再生淡水资源的百分比 (%)，超过 75% 即属高/极高水压力区。"
+    },
+    "fao_gsoc": {
+      "key": "fao_gsoc",
+      "name": "表层土壤有机碳储量 (GSOC v1.5, 2018)",
+      "short_name": "🌱 土壤有机碳",
+      "group": "ecology",
+      "domains": [
+        "ecology",
+        "wefe",
+        "overview"
+      ],
+      "icon": "🌱",
+      "unit": "t C/ha",
+      "decimals": 1,
+      "source": "UN FAO GSP GSOCmap v1.5 (2018, 0–30 cm)",
+      "resolution": "~1 km (金字塔重采样)",
+      "bounds": {
+        "lon_min": -180.0,
+        "lon_max": 180.0,
+        "lat_min": -60.0,
+        "lat_max": 80.0
+      },
+      "encode_range": [
+        0.0,
+        550.0
+      ],
+      "range": [
+        0.0,
+        150.0
+      ],
+      "ticks": [
+        "0",
+        "75",
+        "150+"
+      ],
+      "gradient_css": "linear-gradient(to right, #ffffcc, #a1dab4, #41b6c4, #2c7fb8, #253494)",
+      "default_style": {
+        "palette_id": "ylgnbu",
+        "min": 0.0,
+        "max": 150.0,
+        "filter_min": null,
+        "invert": false,
+        "smooth": true,
+        "opacity": 0.72
+      },
+      "raw_png_url": "data/fao_grids/fao_gsoc_3857_raw.png?v=20261204_v4",
+      "png_url": "data/fao_grids/fao_gsoc_3857.png?v=20261204_v4",
+      "values_url": "data/fao_grids/fao_gsoc_values.json?v=20261204_v4",
+      "stats": {
+        "valid_pct": 31.03,
+        "min": 0.0,
+        "p2": 9.2982,
+        "p50": 51.0392,
+        "mean": 62.382,
+        "p98": 185.5832,
+        "max": 439.4281
+      },
+      "year": "2018 (v1.5)",
+      "coverage": "全球陆地 (60°S–80°N)",
+      "description": "联合国粮农组织全球土壤伙伴关系 (GSP) GSOCmap v1.5 (2018 年发布)，估算表层 0–30 cm 土壤有机碳储量 (t C/ha)，是评估土壤肥力、绿洲生态碳汇与土地退化防治的核心指标。"
+    },
+    "fao_aeti": {
+      "key": "fao_aeti",
+      "name": "年均实际蒸散发 AETI (2018–2024)",
+      "short_name": "☁️ 实际蒸散 AETI",
+      "group": "climate",
+      "domains": [
+        "ecology",
+        "climate",
+        "overview"
+      ],
+      "icon": "☁️",
+      "unit": "mm/年",
+      "decimals": 1,
+      "source": "UN FAO Water / WaPOR v3 (2018–2024)",
+      "resolution": "~10 km",
+      "bounds": {
+        "lon_min": -180.0,
+        "lon_max": 180.0,
+        "lat_min": -60.0,
+        "lat_max": 80.0
+      },
+      "encode_range": [
+        0.0,
+        2200.0
+      ],
+      "range": [
+        0.0,
+        1000.0
+      ],
+      "ticks": [
+        "0",
+        "500",
+        "1000+"
+      ],
+      "gradient_css": "linear-gradient(to right, #ffffcc, #a1dab4, #41b6c4, #2c7fb8, #253494)",
+      "default_style": {
+        "palette_id": "ylgnbu",
+        "min": 0.0,
+        "max": 1000.0,
+        "filter_min": null,
+        "invert": false,
+        "smooth": true,
+        "opacity": 0.72
+      },
+      "raw_png_url": "data/fao_grids/fao_aeti_3857_raw.png?v=20261204_v4",
+      "png_url": "data/fao_grids/fao_aeti_3857.png?v=20261204_v4",
+      "values_url": "data/fao_grids/fao_aeti_values.json?v=20261204_v4",
+      "stats": {
+        "valid_pct": 31.22,
+        "min": 0.0001,
+        "p2": 1.117,
+        "p50": 303.5953,
+        "mean": 427.9283,
+        "p98": 1317.4104,
+        "max": 2081.8042
+      },
+      "year": "2018–2024",
+      "coverage": "全球陆地 (60°S–80°N)",
+      "description": "源自 UN FAO WaPOR v3 遥感水生产率开放门户 (2018–2024 年均)，利用多源卫星能量平衡模型反演的年均实际蒸散发总量 (mm/年，含植被蒸腾与土壤蒸发)，真实刻画灌区与生态耗水强度。"
+    },
+    "fao_et0": {
+      "key": "fao_et0",
+      "name": "多年平均潜在蒸散发 ET₀ (1961–1990)",
+      "short_name": "☀️ 潜在蒸散 ET₀",
+      "group": "climate",
+      "domains": [
+        "climate",
+        "overview"
+      ],
+      "icon": "☀️",
+      "unit": "mm/年",
+      "decimals": 0,
+      "source": "UN FAO AQUASTAT / CRU CL 2.0 (1961–1990)",
+      "resolution": "~20 km",
+      "bounds": {
+        "lon_min": -180.0,
+        "lon_max": 180.0,
+        "lat_min": -60.0,
+        "lat_max": 80.0
+      },
+      "encode_range": [
+        0.0,
+        3200.0
+      ],
+      "range": [
+        400.0,
+        2200.0
+      ],
+      "ticks": [
+        "400",
+        "1300",
+        "2200+"
+      ],
+      "gradient_css": "linear-gradient(to right, #ffffb2, #fecc5c, #fd8d3c, #f03b20, #bd0026)",
+      "default_style": {
+        "palette_id": "ylorrd",
+        "min": 400.0,
+        "max": 2200.0,
+        "filter_min": null,
+        "invert": false,
+        "smooth": true,
+        "opacity": 0.72
+      },
+      "raw_png_url": "data/fao_grids/fao_et0_3857_raw.png?v=20261204_v4",
+      "png_url": "data/fao_grids/fao_et0_3857.png?v=20261204_v4",
+      "values_url": "data/fao_grids/fao_et0_values.json?v=20261204_v4",
+      "stats": {
+        "valid_pct": 30.77,
+        "min": 94.2464,
+        "p2": 160.7585,
+        "p50": 1028.9275,
+        "mean": 1060.4121,
+        "p98": 2369.229,
+        "max": 2916.4167
+      },
+      "year": "1961–1990",
+      "coverage": "全球陆地 (60°S–80°N)",
+      "description": "源自 UN FAO AQUASTAT / CRU CL 2.0 (1961–1990 气候态)，采用 Penman-Monteith 公式计算的多年平均参考作物潜在蒸散发量 (mm/年)，表征区域大气蒸发潜力上限。"
+    },
+    "fao_precip": {
+      "key": "fao_precip",
+      "name": "多年平均降水量 (CRU CL 2.0, 1961–1990)",
+      "short_name": "🌧️ 多年平均降水",
+      "group": "climate",
+      "domains": [
+        "climate",
+        "overview"
+      ],
+      "icon": "🌧️",
+      "unit": "mm/年",
+      "decimals": 1,
+      "source": "UN FAO AQUASTAT / CRU CL 2.0 (1961–1990)",
+      "resolution": "~20 km",
+      "bounds": {
+        "lon_min": -180.0,
+        "lon_max": 180.0,
+        "lat_min": -60.0,
+        "lat_max": 80.0
+      },
+      "encode_range": [
+        0.0,
+        8000.0
+      ],
+      "range": [
+        0.0,
+        2500.0
+      ],
+      "ticks": [
+        "0",
+        "1250",
+        "2500+"
+      ],
+      "gradient_css": "linear-gradient(to right, #eff3ff, #bdd7e7, #6baed6, #3182bd, #4338ca)",
+      "default_style": {
+        "palette_id": "precip",
+        "min": 0.0,
+        "max": 2500.0,
+        "filter_min": null,
+        "invert": false,
+        "smooth": true,
+        "opacity": 0.72
+      },
+      "raw_png_url": "data/fao_grids/fao_precip_3857_raw.png?v=20261204_v4",
+      "png_url": "data/fao_grids/fao_precip_3857.png?v=20261204_v4",
+      "values_url": "data/fao_grids/fao_precip_values.json?v=20261204_v4",
+      "stats": {
+        "valid_pct": 30.77,
+        "min": 0.0,
+        "p2": 21.4579,
+        "p50": 493.4413,
+        "mean": 710.4611,
+        "p98": 2759.0879,
+        "max": 7604.2305
+      },
+      "year": "1961–1990",
+      "coverage": "全球陆地 (60°S–80°N)",
+      "description": "源自 UN FAO AQUASTAT / CRU CL 2.0 (1961–1990 30 年气候态)，反映多年平均年降水量空间分布 (mm/年)。中亚平原区年降水普遍低于 250 mm，农业高度依赖高山冰雪融水与跨界河道引水。"
+    },
+    "fao_aridity": {
+      "key": "fao_aridity",
+      "name": "干旱指数 P/ET₀ (1961–1990)",
+      "short_name": "🏜️ 干旱指数",
+      "group": "climate",
+      "domains": [
+        "ecology",
+        "climate",
+        "overview"
+      ],
+      "icon": "🏜️",
+      "unit": "P/ET₀",
+      "decimals": 3,
+      "source": "UN FAO AQUASTAT / CRU CL 2.0 (1961–1990)",
+      "resolution": "~20 km",
+      "bounds": {
+        "lon_min": -180.0,
+        "lon_max": 180.0,
+        "lat_min": -60.0,
+        "lat_max": 80.0
+      },
+      "encode_range": [
+        0.0,
+        10.0
+      ],
+      "range": [
+        0.0,
+        1.5
+      ],
+      "ticks": [
+        "0.0",
+        "0.75",
+        "1.5+"
+      ],
+      "gradient_css": "linear-gradient(to right, #991b1b, #ea580c, #facc15, #0ea5e9, #0369a1)",
+      "default_style": {
+        "palette_id": "aridity",
+        "min": 0.0,
+        "max": 1.5,
+        "filter_min": null,
+        "invert": false,
+        "smooth": true,
+        "opacity": 0.72
+      },
+      "raw_png_url": "data/fao_grids/fao_aridity_3857_raw.png?v=20261204_v4",
+      "png_url": "data/fao_grids/fao_aridity_3857.png?v=20261204_v4",
+      "values_url": "data/fao_grids/fao_aridity_values.json?v=20261204_v4",
+      "stats": {
+        "valid_pct": 30.77,
+        "min": 0.0,
+        "p2": 0.011,
+        "p50": 0.7604,
+        "mean": 0.8813,
+        "p98": 2.8611,
+        "max": 9.8124
+      },
+      "year": "1961–1990",
+      "coverage": "全球陆地 (60°S–80°N)",
+      "description": "源自 UN FAO AQUASTAT (1961–1990 气候态)，定义为年降水量 P 与潜在蒸散发 ET₀ 之比 (P/ET₀)。依据 UNEP 分级：<0.05 为极端干旱区，0.05–0.20 为干旱区，0.20–0.50 为半干旱区。"
+    },
+    "fao_temp_hist": {
+      "key": "fao_temp_hist",
+      "name": "历史多年平均气温 (1981–2010)",
+      "short_name": "🌡️ 历史平均气温",
+      "group": "climate",
+      "domains": [
+        "climate",
+        "overview"
+      ],
+      "icon": "🌡️",
+      "unit": "°C",
+      "decimals": 1,
+      "source": "UN FAO GAEZ v4 (CRUTS32 1981–2010)",
+      "resolution": "~9 km",
+      "bounds": {
+        "lon_min": -180.0,
+        "lon_max": 180.0,
+        "lat_min": -60.0,
+        "lat_max": 80.0
+      },
+      "encode_range": [
+        -35.0,
+        40.0
+      ],
+      "range": [
+        -15.0,
+        30.0
+      ],
+      "ticks": [
+        "-15",
+        "7.5",
+        "30+"
+      ],
+      "gradient_css": "linear-gradient(to right, #2b83ba, #abdda4, #ffffbf, #fdae61, #d7191c)",
+      "default_style": {
+        "palette_id": "spectral",
+        "min": -15.0,
+        "max": 30.0,
+        "filter_min": null,
+        "invert": true,
+        "smooth": true,
+        "opacity": 0.72
+      },
+      "raw_png_url": "data/fao_grids/fao_temp_hist_3857_raw.png?v=20261204_v4",
+      "png_url": "data/fao_grids/fao_temp_hist_3857.png?v=20261204_v4",
+      "values_url": "data/fao_grids/fao_temp_hist_values.json?v=20261204_v4",
+      "stats": {
+        "valid_pct": 30.9,
+        "min": -27.2882,
+        "p2": -18.3324,
+        "p50": 9.6357,
+        "mean": 9.1226,
+        "p98": 28.4863,
+        "max": 31.2372
+      },
+      "year": "1981–2010",
+      "coverage": "全球陆地 (60°S–80°N)",
+      "description": "源自 UN FAO GAEZ v4 (CRUTS32 观测格点数据集)，反映 1981–2010 年历史基准期的多年平均气温 (°C)，用作对比未来气候升温幅度的参考基线。"
+    },
+    "fao_temp_2050": {
+      "key": "fao_temp_2050",
+      "name": "2050s 升温预测 (RCP 8.5, 2041–2070)",
+      "short_name": "🔥 2050s 气温预测",
+      "group": "climate",
+      "domains": [
+        "climate",
+        "overview"
+      ],
+      "icon": "🔥",
+      "unit": "°C",
+      "decimals": 1,
+      "source": "UN FAO GAEZ v4 (ENSEMBLE RCP8.5 2050s)",
+      "resolution": "~9 km",
+      "bounds": {
+        "lon_min": -180.0,
+        "lon_max": 180.0,
+        "lat_min": -60.0,
+        "lat_max": 80.0
+      },
+      "encode_range": [
+        -35.0,
+        45.0
+      ],
+      "range": [
+        -15.0,
+        32.0
+      ],
+      "ticks": [
+        "-15",
+        "8.5",
+        "32+"
+      ],
+      "gradient_css": "linear-gradient(to right, #2b83ba, #abdda4, #ffffbf, #fdae61, #d7191c)",
+      "default_style": {
+        "palette_id": "spectral",
+        "min": -15.0,
+        "max": 32.0,
+        "filter_min": null,
+        "invert": true,
+        "smooth": true,
+        "opacity": 0.72
+      },
+      "raw_png_url": "data/fao_grids/fao_temp_2050_3857_raw.png?v=20261204_v4",
+      "png_url": "data/fao_grids/fao_temp_2050_3857.png?v=20261204_v4",
+      "values_url": "data/fao_grids/fao_temp_2050_values.json?v=20261204_v4",
+      "stats": {
+        "valid_pct": 30.9,
+        "min": -23.7133,
+        "p2": -14.013,
+        "p50": 12.5995,
+        "mean": 12.4555,
+        "p98": 31.1239,
+        "max": 33.8851
+      },
+      "year": "2041–2070 (2050s)",
+      "coverage": "全球陆地 (60°S–80°N)",
+      "description": "源自 UN FAO GAEZ v4 多气候模式集合平均 (ENSEMBLE RCP 8.5 高排放情景，2041–2070 年即 2050s)，预测未来中长期平均气温分布 (°C)，用于评估冰川加速消融与作物热害风险。"
+    },
+    "ca_irrig_pressure": {
+      "key": "ca_irrig_pressure",
+      "name": "中亚农田灌溉压力占比 (2000–2024)",
+      "short_name": "🚨 中亚灌溉压力",
+      "group": "irrigation",
+      "domains": [
+        "agriculture",
+        "groundwater",
+        "overview"
+      ],
+      "icon": "🚨",
+      "unit": "%",
+      "decimals": 1,
+      "source": "Figshare 33176570 (2000–2024)",
+      "resolution": "~10 km (0.1°)",
+      "bounds": {
+        "lon_min": -180.0,
+        "lon_max": 180.0,
+        "lat_min": -60.0,
+        "lat_max": 80.0
+      },
+      "encode_range": [
+        -30.0,
+        65.0
+      ],
+      "range": [
+        0.0,
+        30.0
+      ],
+      "ticks": [
+        "0",
+        "15",
+        "30+"
+      ],
+      "gradient_css": "linear-gradient(to right, #fef08a, #fb923c, #dc2626, #7f1d1d)",
+      "default_style": {
+        "palette_id": "ylorrd",
+        "min": 0.0,
+        "max": 30.0,
+        "filter_min": 0.1,
+        "invert": false,
+        "smooth": true,
+        "opacity": 0.78
+      },
+      "raw_png_url": "data/fao_grids/ca_irrig_pressure_3857_raw.png?v=20261207_ca1",
+      "png_url": "data/fao_grids/ca_irrig_pressure_3857.png?v=20261207_ca1",
+      "values_url": "data/fao_grids/ca_irrig_pressure_values.json?v=20261207_ca1",
+      "stats": {
+        "valid_pct": 0.19,
+        "min": -29.5456,
+        "p2": -3.2505,
+        "p50": 6.9976,
+        "mean": 7.742,
+        "p98": 23.8055,
+        "max": 60.0309
+      },
+      "year": "2000–2024",
+      "coverage": "中亚主要农田灌区 (0.1°)",
+      "description": "源自 Figshare 33176570 中亚农田水热耦合数据集 (2000–2024)，表征农田灌溉需水量占区域可利用水资源的压力比重 (%)。数值越高代表农业取水对当地地表/地下水系统的挤占压力越严峻。"
+    },
+    "ca_etc_trend": {
+      "key": "ca_etc_trend",
+      "name": "中亚作物蒸散需水趋势 ETc (2000–2024)",
+      "short_name": "🌾 需水趋势 ETc",
+      "group": "climate",
+      "domains": [
+        "agriculture",
+        "climate",
+        "overview"
+      ],
+      "icon": "🌾",
+      "unit": "mm/yr",
+      "decimals": 2,
+      "source": "Figshare 33176570 (2000–2024)",
+      "resolution": "~10 km (0.1°)",
+      "bounds": {
+        "lon_min": -180.0,
+        "lon_max": 180.0,
+        "lat_min": -60.0,
+        "lat_max": 80.0
+      },
+      "encode_range": [
+        -15.0,
+        15.0
+      ],
+      "range": [
+        -5.0,
+        8.0
+      ],
+      "ticks": [
+        "-5",
+        "0",
+        "+8"
+      ],
+      "gradient_css": "linear-gradient(to right, #3b82f6, #f8fafc, #fb923c, #b91c1c)",
+      "default_style": {
+        "palette_id": "ylorrd",
+        "min": -5.0,
+        "max": 8.0,
+        "filter_min": null,
+        "invert": false,
+        "smooth": true,
+        "opacity": 0.78
+      },
+      "raw_png_url": "data/fao_grids/ca_etc_trend_3857_raw.png?v=20261207_ca1",
+      "png_url": "data/fao_grids/ca_etc_trend_3857.png?v=20261207_ca1",
+      "values_url": "data/fao_grids/ca_etc_trend_values.json?v=20261207_ca1",
+      "stats": {
+        "valid_pct": 0.18,
+        "min": -8.9596,
+        "p2": -3.1887,
+        "p50": 1.7215,
+        "mean": 1.8509,
+        "p98": 6.849,
+        "max": 15.5566
+      },
+      "year": "2000–2024",
+      "coverage": "中亚主要农田灌区 (0.1°)",
+      "description": "源自 Figshare 33176570，采用 Sen 斜率法计算 2000–2024 年中亚作物实际蒸散需水量 (ETc) 的多年线性变化趋势 (mm/yr)。正值反映农田耗水需求随种植扩张和气候变暖而持续攀升。"
+    },
+    "ca_vpd_trend": {
+      "key": "ca_vpd_trend",
+      "name": "中亚水汽压差 VPD 增旱趋势 (2000–2024)",
+      "short_name": "🌡️ 中亚 VPD 趋势",
+      "group": "climate",
+      "domains": [
+        "climate",
+        "ecology",
+        "overview"
+      ],
+      "icon": "🌡️",
+      "unit": "kPa",
+      "decimals": 3,
+      "source": "Figshare 33176570 (2000–2024)",
+      "resolution": "~10 km (0.1°)",
+      "bounds": {
+        "lon_min": -180.0,
+        "lon_max": 180.0,
+        "lat_min": -60.0,
+        "lat_max": 80.0
+      },
+      "encode_range": [
+        -0.5,
+        1.0
+      ],
+      "range": [
+        -0.1,
+        0.5
+      ],
+      "ticks": [
+        "-0.1",
+        "0.2",
+        "0.5+"
+      ],
+      "gradient_css": "linear-gradient(to right, #fef9c3, #fdba74, #ef4444, #7f1d1d)",
+      "default_style": {
+        "palette_id": "ylorrd",
+        "min": -0.1,
+        "max": 0.5,
+        "filter_min": null,
+        "invert": false,
+        "smooth": true,
+        "opacity": 0.78
+      },
+      "raw_png_url": "data/fao_grids/ca_vpd_trend_3857_raw.png?v=20261207_ca1",
+      "png_url": "data/fao_grids/ca_vpd_trend_3857.png?v=20261207_ca1",
+      "values_url": "data/fao_grids/ca_vpd_trend_values.json?v=20261207_ca1",
+      "stats": {
+        "valid_pct": 2.42,
+        "min": -0.0851,
+        "p2": 0.0,
+        "p50": 0.0126,
+        "mean": 0.0591,
+        "p98": 0.2629,
+        "max": 0.5074
+      },
+      "year": "2000–2024",
+      "coverage": "中亚五国及周边 (0.1°)",
+      "description": "源自 Figshare 33176570，量化 2000–2024 年近 25 年大气饱和水汽压差 (VPD) 的累积变化趋势 (kPa)。VPD 升高意味大气蒸发需求增强、空气更趋干热，直接加剧作物水分胁迫与土壤返盐风险。"
+    }
+  }
+}

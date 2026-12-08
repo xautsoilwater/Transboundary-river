@@ -1,0 +1,16 @@
+{
+  "secret_key": "CHANGE_ME_TO_A_RANDOM_32_CHAR_HEX_SECRET",
+  "session_ttl_seconds": 604800,
+  "users": {
+    "admin": {
+      "password": "CHANGE_ME_DEV_PASSWORD",
+      "role": "管理员",
+      "display_name": "本地开发管理员"
+    },
+    "guest": {
+      "password": "CHANGE_ME_GUEST_PASSWORD",
+      "role": "访客",
+      "display_name": "预览访客"
+    }
+  }
+}

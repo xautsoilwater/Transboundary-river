@@ -1,0 +1,2494 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>跨界河流 | Transboundary River</title>
+  <script>
+    window.__globalErrors = [];
+    window.onerror = function(msg, url, line, col, error) {
+      window.__globalErrors.push({ msg, url, line, col, stack: error ? error.stack : '' });
+    };
+  </script>
+  <!-- 外部底图预解析与核心 ES 模块全并发预加载 (消除隧道 RTT 瀑布流) -->
+  <link rel="dns-prefetch" href="//mt1.google.com">
+  <link rel="modulepreload" href="src/main.js?v=20261203_v3">
+  <link rel="modulepreload" href="src/core/event_bus.js">
+  <link rel="modulepreload" href="src/core/water_store.js">
+  <link rel="modulepreload" href="src/core/storage_service.js">
+  <link rel="modulepreload" href="src/core/user_state_sync.js">
+  <link rel="modulepreload" href="src/map/basin_map_engine.js">
+  <link rel="modulepreload" href="src/map/core/map_viewport.js">
+  <link rel="modulepreload" href="src/map/layers/tile_dem_layer.js">
+  <link rel="modulepreload" href="src/map/layers/raster_field_layer.js">
+  <link rel="modulepreload" href="src/map/layers/lake_layer.js">
+  <link rel="modulepreload" href="src/map/layers/river_layer.js">
+  <link rel="modulepreload" href="src/map/layers/carto_base_layer.js">
+  <link rel="modulepreload" href="src/map/geometry/topology_merger.js">
+  <link rel="modulepreload" href="src/map/geometry/curve_smoother.js">
+  <link rel="modulepreload" href="src/map/tools/line_split_tool.js">
+  <link rel="modulepreload" href="src/map/tools/node_edit_tool.js">
+  <link rel="modulepreload" href="src/map/tools/water_style_manager.js">
+  <!-- 本地化 Tailwind CSS (120KB Gzip + ETag 304，彻底消除境外 CDN 阻塞) -->
+  <script src="vendor/tailwindcss.js"></script>
+  <!-- 物理栅格场 (轻量 50KB Gzip)；全量矢量数据包改为分级渐进 + IndexedDB 零流量秒开加载 -->
+  <script src="data/raster_fields.js?v=20261123_fast_v1"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            darkbg: '#070B14',
+            darkpanel: '#0F1626',
+            darkcard: '#162033',
+            darkborder: '#23304A',
+          },
+          fontFamily: {
+            mono: ['JetBrains Mono', 'SFMono-Regular', 'Menlo', 'Monaco', 'Consolas', 'monospace'],
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <link rel="stylesheet" href="styles/main.css?v=20261118_modular_v1">
+</head>
+<body class="bg-slate-100 dark:bg-darkbg text-slate-800 dark:text-slate-100 font-sans antialiased h-screen w-screen overflow-hidden flex flex-col select-none">
+
+  <!-- ================= 1. 顶部极简自适应全局导航栏 (Top Header) ================= -->
+  <header class="h-12 min-h-[48px] glass-panel border-t-0 border-x-0 px-3 lg:px-4 flex items-center justify-between gap-2 shrink-0 z-40">
+    
+    <!-- 左侧：Logo、标题与流域选择器 -->
+    <div class="flex items-center gap-2 min-w-0 shrink-0">
+      <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center text-white shadow-sm shadow-cyan-500/30 shrink-0">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+        </svg>
+      </div>
+      <span class="font-bold text-sm tracking-tight text-slate-900 dark:text-white truncate">跨界河流</span>
+
+      <!-- 跨界河流切换下拉框 -->
+      <select id="basinSelector" onchange="switchBasin(this.value)" class="ml-1 bg-slate-100/90 dark:bg-slate-800/80 text-xs font-medium text-slate-700 dark:text-slate-200 rounded-lg px-2 py-1 border border-slate-200/80 dark:border-white/10 focus:outline-none focus:border-cyan-500 transition cursor-pointer max-w-[140px] sm:max-w-[160px] truncate">
+        <option value="aral">咸海流域</option>
+        <option value="mekong">澜沧江-湄公河</option>
+        <option value="indus">印度河流域</option>
+        <option value="nile">尼罗河流域</option>
+      </select>
+    </div>
+
+    <!-- 中间：七大专业维度切换胶囊栏 -->
+    <nav class="flex items-center bg-slate-200/60 dark:bg-slate-900/70 p-0.5 rounded-xl border border-slate-200/60 dark:border-white/[0.06] overflow-x-auto no-scrollbar max-w-full min-w-0">
+      <button data-domain="overview" onclick="switchDomainView('overview')" class="domain-btn px-2.5 py-1 text-xs font-semibold rounded-lg bg-white dark:bg-cyan-600 text-cyan-700 dark:text-white shadow-sm whitespace-nowrap transition-all">
+        综合<span id="domainRasterDot_overview" class="hidden inline-block w-1.5 h-1.5 rounded-full bg-teal-400 ml-1 align-middle"></span>
+      </button>
+      <button data-domain="discharge" onclick="switchDomainView('discharge')" class="domain-btn px-2.5 py-1 text-xs font-medium rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white whitespace-nowrap transition-all">
+        水系<span id="domainRasterDot_discharge" class="hidden inline-block w-1.5 h-1.5 rounded-full bg-teal-400 ml-1 align-middle"></span>
+      </button>
+      <button data-domain="groundwater" onclick="switchDomainView('groundwater')" class="domain-btn px-2.5 py-1 text-xs font-medium rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white whitespace-nowrap transition-all">
+        地下水<span id="domainRasterDot_groundwater" class="hidden inline-block w-1.5 h-1.5 rounded-full bg-teal-400 ml-1 align-middle"></span>
+      </button>
+      <button data-domain="agriculture" onclick="switchDomainView('agriculture')" class="domain-btn px-2.5 py-1 text-xs font-medium rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white whitespace-nowrap transition-all">
+        农业<span id="domainRasterDot_agriculture" class="hidden inline-block w-1.5 h-1.5 rounded-full bg-teal-400 ml-1 align-middle"></span>
+      </button>
+      <button data-domain="ecology" onclick="switchDomainView('ecology')" class="domain-btn px-2.5 py-1 text-xs font-medium rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white whitespace-nowrap transition-all">
+        生态<span id="domainRasterDot_ecology" class="hidden inline-block w-1.5 h-1.5 rounded-full bg-teal-400 ml-1 align-middle"></span>
+      </button>
+      <button data-domain="climate" onclick="switchDomainView('climate')" class="domain-btn px-2.5 py-1 text-xs font-medium rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white whitespace-nowrap transition-all">
+        气候<span id="domainRasterDot_climate" class="hidden inline-block w-1.5 h-1.5 rounded-full bg-teal-400 ml-1 align-middle"></span>
+      </button>
+      <button data-domain="wefe" onclick="switchDomainView('wefe')" class="domain-btn px-2.5 py-1 text-xs font-medium rounded-lg text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white whitespace-nowrap transition-all">
+        协同<span id="domainRasterDot_wefe" class="hidden inline-block w-1.5 h-1.5 rounded-full bg-teal-400 ml-1 align-middle"></span>
+      </button>
+    </nav>
+
+    <!-- 右侧：面板收起/展开快捷控制、主题切换与智能助手 -->
+    <div class="flex items-center gap-1.5 shrink-0">
+      <div class="hidden md:flex items-center bg-slate-200/60 dark:bg-slate-900/70 p-0.5 rounded-lg border border-slate-200/60 dark:border-white/[0.06]" title="切换面板">
+        <button id="btnToggleLeftTop" onclick="toggleDock('left')" class="p-1.5 rounded-md text-cyan-600 dark:text-cyan-400 bg-white dark:bg-slate-800 shadow-sm transition" title="左侧面板">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h8m-8 6h16"/></svg>
+        </button>
+        <button id="btnToggleRightTop" onclick="toggleDock('right')" class="p-1.5 rounded-md text-cyan-600 dark:text-cyan-400 bg-white dark:bg-slate-800 shadow-sm transition ml-0.5" title="右侧面板">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+        </button>
+      </div>
+
+      <button id="zenModeBtn" onclick="toggleZenMode()" class="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:text-cyan-500 border border-slate-200/80 dark:border-white/10 transition" title="全屏模式">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/>
+        </svg>
+      </button>
+
+      <button onclick="toggleTheme()" class="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:text-amber-500 border border-slate-200/80 dark:border-white/10 transition" title="切换主题">
+        <svg class="w-4 h-4 hidden dark:block" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z"/>
+        </svg>
+        <svg class="w-4 h-4 block dark:hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z"/>
+        </svg>
+      </button>
+
+      <button onclick="toggleAgentDrawer()" class="flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-lg bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white shadow-sm transition">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"/>
+        </svg>
+        <span class="hidden sm:inline">简报</span>
+      </button>
+
+      <a href="/api/logout" class="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 hover:text-rose-500 border border-slate-200/80 dark:border-white/10 transition flex items-center gap-1 text-xs" title="安全退出登录">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/>
+        </svg>
+      </a>
+    </div>
+  </header>
+
+  <!-- ================= 2. 全景沉浸式主视窗 + 悬浮可折叠舱体架构 ================= -->
+  <div class="flex-1 relative w-full h-full overflow-hidden">
+
+    <!-- 2.0 底层全屏三维数字孪生流域画布 -->
+    <div id="mapViewport" class="absolute inset-0 w-full h-full cursor-grab active:cursor-grabbing z-0">
+      <canvas id="mainBasinCanvas" class="w-full h-full block"></canvas>
+    </div>
+
+    <!-- 2.0.0 ✂️ 折线打断模式吸附指示浮动横幅 -->
+    <div id="splitModeFloatBanner" class="hidden absolute top-4 left-1/2 -translate-x-1/2 z-30 glass-panel px-3.5 py-1.5 rounded-full border border-blue-500/50 shadow-2xl flex items-center gap-2 text-xs text-slate-800 dark:text-slate-100 font-medium transition-all duration-300">
+      <span class="w-2 h-2 rounded-full bg-red-500 animate-ping"></span>
+      <span>✂️ 点击河流添加间断点</span>
+      <button type="button" onclick="toggleRiverSplitMode(false)" class="ml-1 px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-white/10 hover:bg-rose-500/20 hover:text-rose-500 text-[11px] font-semibold transition">退出</button>
+    </div>
+    <!-- 2.0.1 地图中央悬浮多选合并胶囊工具条 -->
+    <div id="mapFloatingMergeBar" class="hidden absolute bottom-8 left-1/2 -translate-x-1/2 z-30 glass-panel rounded-2xl px-3.5 py-2 shadow-2xl border border-amber-500/50 bg-slate-900/90 backdrop-blur-md flex items-center gap-2.5 text-white transition-all duration-300">
+      <div class="flex items-center gap-1.5">
+        <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+        <span class="text-xs font-bold text-amber-300">🔀 已选 <span id="floatMergeCountBadge" class="font-mono text-white underline">0</span> 段</span>
+      </div>
+      <input type="text" id="floatMergedNewRiverName" placeholder="新名称..." class="w-32 px-2 py-1 rounded bg-black/50 border border-white/20 text-xs text-amber-200 outline-none focus:border-amber-400">
+      <button type="button" onclick="executeRiverMerge()" class="py-1 px-3 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-white font-bold text-xs shadow-lg shadow-amber-500/30 active:scale-95 transition">
+        ⚡️ 合并
+      </button>
+      <button type="button" onclick="executeBulkDeleteRivers()" class="py-1 px-2.5 rounded-xl bg-gradient-to-r from-rose-500 to-rose-600 hover:from-rose-400 hover:to-rose-500 text-white font-bold text-xs shadow-lg shadow-rose-500/30 active:scale-95 transition flex items-center gap-1" title="批量彻底删除所选中的所有河流">
+        🗑️ 批量删除
+      </button>
+      <button type="button" onclick="cancelMultiSelect()" class="px-1.5 py-1 rounded text-xs text-slate-400 hover:text-white transition">取消</button>
+    </div>
+
+    <!-- 2.0.1.5 地图中央悬浮延伸绘制工具条 -->
+    <div id="mapFloatingDrawBar" class="hidden absolute bottom-8 left-1/2 -translate-x-1/2 z-30 glass-panel rounded-2xl px-3.5 py-2 shadow-2xl border border-emerald-500/50 bg-slate-900/90 backdrop-blur-md flex items-center gap-2.5 text-white transition-all duration-300">
+      <div class="flex items-center gap-1.5">
+        <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+        <span class="text-xs font-bold text-emerald-300" id="floatDrawStatusTitle">✏️ 绘制中</span>
+      </div>
+      <div class="text-[11px] text-slate-300">
+        <span id="floatDrawNodeCount" class="font-mono text-emerald-400 font-bold">0</span> 点 · <span id="floatDrawLengthKm" class="font-mono text-cyan-300 font-bold">0.0</span> km
+      </div>
+      <button type="button" onclick="finishExtendDrawing()" class="py-1 px-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-400 hover:to-teal-500 text-white font-bold text-xs shadow-lg shadow-emerald-500/30 active:scale-95 transition">
+        ✅ 完成
+      </button>
+      <button type="button" onclick="cancelExtendDrawing()" class="px-1.5 py-1 rounded text-xs text-slate-400 hover:text-rose-400 transition">取消</button>
+    </div>
+
+    <!-- 2.0.2 全局轻量级 Toast 提示浮层 -->
+    <div id="globalToast" class="fixed top-5 left-1/2 -translate-x-1/2 z-50 pointer-events-none transition-all duration-300 opacity-0 -translate-y-4">
+      <div id="globalToastContent" class="glass-panel px-3.5 py-2 rounded-xl shadow-2xl text-xs font-semibold flex items-center gap-2 border bg-slate-900/95 text-white border-blue-500/40">
+        <span>ℹ️</span><span id="globalToastMsg">提示</span>
+      </div>
+    </div>
+
+
+    <!-- 2.1 顶部中央：可收起的核心指标悬浮带 (Top KPI Ribbon) -->
+    <div id="kpiRibbonWrapper" class="absolute top-3 left-1/2 -translate-x-1/2 z-20 flex flex-col items-center max-w-[92vw] transition-all duration-300">
+      <!-- 展开态 KPI 胶囊带 -->
+      <div id="kpiRibbonExpanded" class="glass-panel rounded-2xl px-3 py-1.5 flex items-center gap-3 md:gap-4 overflow-x-auto no-scrollbar max-w-full">
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span class="w-1.5 h-1.5 rounded-full bg-cyan-500"></span>
+          <div>
+            <div class="text-[10px] text-slate-400 leading-none">流量</div>
+            <div class="text-xs font-bold font-mono text-slate-800 dark:text-white mt-0.5"><span id="kpiDischarge">645</span> <span class="text-[10px] font-normal text-slate-400">m³/s</span></div>
+          </div>
+        </div>
+        <div class="h-5 w-px bg-slate-200 dark:bg-white/10 shrink-0"></div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+          <div>
+            <div class="text-[10px] text-slate-400 leading-none">发电</div>
+            <div class="text-xs font-bold font-mono text-slate-800 dark:text-white mt-0.5"><span id="kpiEnergy">14,520</span> <span class="text-[10px] font-normal text-slate-400">GWh</span></div>
+          </div>
+        </div>
+        <div class="h-5 w-px bg-slate-200 dark:bg-white/10 shrink-0"></div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span class="w-1.5 h-1.5 rounded-full bg-purple-500"></span>
+          <div>
+            <div class="text-[10px] text-slate-400 leading-none">地下水</div>
+            <div class="text-xs font-bold font-mono text-purple-600 dark:text-purple-400 mt-0.5"><span id="kpiGW">-12.4</span> <span class="text-[10px] font-normal text-slate-400">mm</span></div>
+          </div>
+        </div>
+        <div class="h-5 w-px bg-slate-200 dark:bg-white/10 shrink-0"></div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+          <div>
+            <div class="text-[10px] text-slate-400 leading-none">粮食</div>
+            <div class="text-xs font-bold font-mono text-emerald-600 dark:text-emerald-400 mt-0.5"><span id="kpiFood">3,680</span> <span class="text-[10px] font-normal text-slate-400">万吨</span></div>
+          </div>
+        </div>
+        <div class="h-5 w-px bg-slate-200 dark:bg-white/10 shrink-0"></div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <span class="w-1.5 h-1.5 rounded-full bg-blue-500"></span>
+          <div>
+            <div class="text-[10px] text-slate-400 leading-none">咸海</div>
+            <div class="text-xs font-bold font-mono text-blue-600 dark:text-blue-400 mt-0.5"><span id="kpiLake">2,540</span> <span class="text-[10px] font-normal text-slate-400">km²</span></div>
+          </div>
+        </div>
+        <div class="h-5 w-px bg-slate-200 dark:bg-white/10 shrink-0 hidden sm:block"></div>
+        <div class="hidden sm:flex items-center gap-1.5 shrink-0">
+          <span class="w-1.5 h-1.5 rounded-full bg-teal-400"></span>
+          <div>
+            <div class="text-[10px] text-slate-400 leading-none">基尼</div>
+            <div class="text-xs font-bold font-mono text-teal-600 dark:text-teal-400 mt-0.5"><span id="kpiGini">0.132</span></div>
+          </div>
+        </div>
+        <button onclick="toggleKPIRibbon(false)" class="ml-0.5 p-1 rounded-lg hover:bg-slate-200/60 dark:hover:bg-white/10 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 transition shrink-0" title="收起">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 15l7-7 7 7"/></svg>
+        </button>
+      </div>
+
+      <!-- 折叠态迷你胶囊 -->
+      <button id="kpiRibbonCollapsed" onclick="toggleKPIRibbon(true)" class="hidden glass-panel rounded-full px-3 py-1 text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:text-cyan-500 flex items-center gap-1.5 shadow-md transition">
+        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+        <span>核心指标</span>
+        <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+      </button>
+    </div>
+
+    <!-- 2.2 左侧悬浮控制舱：情景调控 -->
+    <aside id="leftDock" style="transform: translateX(calc(-100% - 12px));" class="dock-transition absolute top-3 bottom-3 left-3 w-72 max-w-[86vw] glass-panel rounded-2xl flex flex-col z-30">
+      
+      <!-- 侧边外部快速收起/展开把手 -->
+      <button onclick="toggleDock('left')" class="absolute -right-3.5 top-1/2 -translate-y-1/2 w-3.5 h-14 glass-panel rounded-r-lg border-l-0 flex items-center justify-center text-slate-400 hover:text-cyan-500 transition shadow-md" title="情景调控">
+        <svg id="leftDockArrow" class="w-3 h-3 transition-transform duration-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7"/>
+        </svg>
+      </button>
+
+      <!-- 面板头部 -->
+      <div class="px-3.5 py-2.5 border-b border-slate-200/80 dark:border-white/[0.08] flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2">
+          <span class="w-1.5 h-3.5 bg-cyan-500 rounded-full"></span>
+          <h2 class="text-xs font-bold tracking-wide text-slate-800 dark:text-slate-100">情景调控</h2>
+        </div>
+        <button onclick="resetParameters()" class="text-[11px] text-cyan-600 dark:text-cyan-400 hover:underline font-mono">重置</button>
+      </div>
+
+      <!-- 手风琴分块可折叠内容区 -->
+      <div class="flex-1 overflow-y-auto p-2.5 space-y-2 text-xs">
+
+        <!-- 折叠组 1: 气候与冰川 -->
+        <div class="rounded-xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200/70 dark:border-white/[0.06] overflow-hidden">
+          <button onclick="toggleAccordion('accClimate')" class="w-full px-3 py-2 flex items-center justify-between text-left font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100/60 dark:hover:bg-white/[0.03] transition">
+            <span>🌡️ 气候与冰川</span>
+            <div class="flex items-center gap-1.5">
+              <span id="sspBadge" class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-cyan-500/10 text-cyan-600 dark:text-cyan-400">SSP2-4.5</span>
+              <svg id="icon_accClimate" class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </div>
+          </button>
+          <div id="accClimate" class="accordion-content px-3 pb-3 pt-1 space-y-2.5 border-t border-slate-200/50 dark:border-white/[0.04]">
+            <div class="grid grid-cols-2 gap-1.5 text-[11px] font-mono">
+              <button onclick="setScenario('baseline')" class="ssp-btn py-1 px-2 rounded-lg border border-slate-200 dark:border-white/10 hover:border-cyan-500 text-center transition">历史基线</button>
+              <button onclick="setScenario('ssp126')" class="ssp-btn py-1 px-2 rounded-lg border border-slate-200 dark:border-white/10 hover:border-cyan-500 text-center transition">SSP1-2.6</button>
+              <button onclick="setScenario('ssp245')" class="ssp-btn py-1 px-2 rounded-lg border border-cyan-500 bg-cyan-500/10 text-cyan-600 dark:text-cyan-300 font-bold text-center transition">SSP2-4.5</button>
+              <button onclick="setScenario('ssp585')" class="ssp-btn py-1 px-2 rounded-lg border border-slate-200 dark:border-white/10 hover:border-rose-500 text-center transition">SSP5-8.5</button>
+            </div>
+
+            <div>
+              <div class="flex justify-between text-[11px] mb-0.5">
+                <span class="text-slate-500 dark:text-slate-400">降水变化</span>
+                <span class="font-mono font-bold text-cyan-600 dark:text-cyan-400" id="valPrecip">-15 %</span>
+              </div>
+              <input type="range" id="sliderPrecip" min="-40" max="40" value="-15" step="5" class="w-full" oninput="updateScenarioParam('precip', this.value)">
+            </div>
+
+            <div>
+              <div class="flex justify-between text-[11px] mb-0.5">
+                <span class="text-slate-500 dark:text-slate-400">升温幅度</span>
+                <span class="font-mono font-bold text-amber-500" id="valTemp">+2.0 °C</span>
+              </div>
+              <input type="range" id="sliderTemp" min="0" max="4.5" value="2.0" step="0.5" class="w-full" oninput="updateScenarioParam('temp', this.value)">
+            </div>
+
+            <div>
+              <div class="flex justify-between text-[11px] mb-0.5">
+                <span class="text-slate-500 dark:text-slate-400">冰川融雪</span>
+                <span class="font-mono font-bold text-blue-500" id="valGlacier">0.82 x</span>
+              </div>
+              <input type="range" id="sliderGlacier" min="0.4" max="1.4" value="0.82" step="0.05" class="w-full" oninput="updateScenarioParam('glacier', this.value)">
+            </div>
+          </div>
+        </div>
+
+
+        <!-- 折叠组 2: 水库调度 -->
+        <div class="rounded-xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200/70 dark:border-white/[0.06] overflow-hidden">
+          <button onclick="toggleAccordion('accReservoir')" class="w-full px-3 py-2 flex items-center justify-between text-left font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100/60 dark:hover:bg-white/[0.03] transition">
+            <span>🌊 水库调度</span>
+            <svg id="icon_accReservoir" class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div id="accReservoir" class="accordion-content px-3 pb-3 pt-1 space-y-2.5 border-t border-slate-200/50 dark:border-white/[0.04]">
+            <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+              <button onclick="setReservoirMode('energy')" class="mode-btn py-1.5 px-2 rounded-lg border border-slate-200 dark:border-white/10 text-center hover:border-cyan-500 transition">⚡️ 发电优先</button>
+              <button onclick="setReservoirMode('irrigation')" class="mode-btn py-1.5 px-2 rounded-lg border border-slate-200 dark:border-white/10 text-center hover:border-cyan-500 transition">🌾 灌溉优先</button>
+              <button onclick="setReservoirMode('ecology')" class="mode-btn py-1.5 px-2 rounded-lg border border-slate-200 dark:border-white/10 text-center hover:border-cyan-500 transition">🌿 生态优先</button>
+              <button onclick="setReservoirMode('pareto')" class="mode-btn py-1.5 px-2 rounded-lg border border-cyan-500 bg-cyan-500/10 text-cyan-600 dark:text-cyan-300 font-semibold text-center transition">⚖️ 协同均衡</button>
+            </div>
+            <div>
+              <div class="flex justify-between text-[11px] mb-0.5">
+                <span class="text-slate-500 dark:text-slate-400">入湖生态水</span>
+                <span class="font-mono font-bold text-teal-500" id="valEcoFlow">45 亿m³</span>
+              </div>
+              <input type="range" id="sliderEcoFlow" min="20" max="80" value="45" step="5" class="w-full" oninput="updateScenarioParam('ecoflow', this.value)">
+            </div>
+          </div>
+        </div>
+
+
+        <!-- 折叠组 3: 农业与地下水 -->
+        <div class="rounded-xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200/70 dark:border-white/[0.06] overflow-hidden">
+          <button onclick="toggleAccordion('accAgriGW')" class="w-full px-3 py-2 flex items-center justify-between text-left font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100/60 dark:hover:bg-white/[0.03] transition">
+            <span>🌾 农业与地下水</span>
+            <svg id="icon_accAgriGW" class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div id="accAgriGW" class="accordion-content px-3 pb-3 pt-1 space-y-2.5 border-t border-slate-200/50 dark:border-white/[0.04]">
+            <div>
+              <div class="flex justify-between text-[11px] mb-0.5">
+                <span class="text-slate-500 dark:text-slate-400">节水改造率</span>
+                <span class="font-mono font-bold text-emerald-500" id="valEfficiency">30 %</span>
+              </div>
+              <input type="range" id="sliderEfficiency" min="0" max="65" value="30" step="5" class="w-full" oninput="updateScenarioParam('efficiency', this.value)">
+            </div>
+
+            <div>
+              <div class="flex justify-between text-[11px] mb-0.5">
+                <span class="text-slate-500 dark:text-slate-400">地下水压采</span>
+                <span class="font-mono font-bold text-purple-500" id="valGWQuota">-20 %</span>
+              </div>
+              <input type="range" id="sliderGWQuota" min="-50" max="20" value="-20" step="5" class="w-full" oninput="updateScenarioParam('gw_quota', this.value)">
+            </div>
+          </div>
+        </div>
+
+
+        <!-- 折叠组 4: 适应策略 -->
+        <div class="rounded-xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200/70 dark:border-white/[0.06] overflow-hidden">
+          <button onclick="toggleAccordion('accAdapt')" class="w-full px-3 py-2 flex items-center justify-between text-left font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100/60 dark:hover:bg-white/[0.03] transition">
+            <span>🛡️ 适应策略</span>
+            <svg id="icon_accAdapt" class="w-3.5 h-3.5 text-slate-400 transition-transform duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div id="accAdapt" class="accordion-content px-3 pb-3 pt-1.5 space-y-1.5 border-t border-slate-200/50 dark:border-white/[0.04] text-[11px]">
+            <label class="flex items-center gap-2 text-slate-600 dark:text-slate-300 cursor-pointer">
+              <input type="checkbox" id="adaptTDS" checked class="rounded text-cyan-600 focus:ring-0" onchange="toggleAdaptation()">
+              <span class="truncate">耐旱作物转型</span>
+            </label>
+            <label class="flex items-center gap-2 text-slate-600 dark:text-slate-300 cursor-pointer">
+              <input type="checkbox" id="adaptPipes" checked class="rounded text-cyan-600 focus:ring-0" onchange="toggleAdaptation()">
+              <span class="truncate">暗管排盐工程</span>
+            </label>
+            <label class="flex items-center gap-2 text-slate-600 dark:text-slate-300 cursor-pointer">
+              <input type="checkbox" id="adaptMarket" checked class="rounded text-cyan-600 focus:ring-0" onchange="toggleAdaptation()">
+              <span class="truncate">夏水冬电置换</span>
+            </label>
+            <label class="flex items-center gap-2 text-slate-600 dark:text-slate-300 cursor-pointer">
+              <input type="checkbox" id="adaptDust" checked class="rounded text-cyan-600 focus:ring-0" onchange="toggleAdaptation()">
+              <span class="truncate">湖盆固沙林</span>
+            </label>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- 底部固定求解触发器 -->
+      <div class="p-2.5 border-t border-slate-200/80 dark:border-white/[0.08] shrink-0">
+        <button id="runSolveBtn" onclick="runNSGA3Optimization()" class="w-full py-2 px-3 rounded-xl bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-semibold text-xs shadow-md shadow-cyan-600/20 active:scale-[0.99] transition flex items-center justify-center gap-2">
+          <svg id="solveSpinner" class="w-3.5 h-3.5 hidden animate-spin" fill="none" viewBox="0 0 24 24">
+            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+          </svg>
+          <span id="solveBtnText">运行协同求解</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- 2.3 右侧悬浮分析舱 -->
+    <aside id="rightDock" style="transform: translateX(calc(100% + 12px));" class="dock-transition absolute top-3 bottom-3 right-3 w-96 max-w-[90vw] glass-panel rounded-2xl flex flex-col z-30">
+      
+      <!-- 左侧外部快速收起/展开把手 -->
+      <button onclick="toggleDock('right')" class="absolute -left-3.5 top-1/2 -translate-y-1/2 w-3.5 h-14 glass-panel rounded-l-lg border-r-0 flex items-center justify-center text-slate-400 hover:text-cyan-500 transition shadow-md" title="右侧面板">
+        <svg id="rightDockArrow" style="transform: rotate(180deg);" class="w-3 h-3 transition-transform duration-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7"/>
+        </svg>
+      </button>
+
+      <!-- 右侧面板头部与宽屏切换按钮 -->
+      <div class="px-3.5 py-2.5 border-b border-slate-200/80 dark:border-white/[0.08] flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-2 min-w-0">
+          <span class="w-1.5 h-3.5 bg-blue-500 rounded-full shrink-0"></span>
+          <h2 id="rightPanelTitle" class="text-xs font-bold tracking-wide text-slate-800 dark:text-slate-100 truncate">综合态势</h2>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button onclick="toggleRightDockWidth()" id="expandRightBtn" class="px-2 py-0.5 rounded text-[11px] bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-cyan-500 border border-slate-200/70 dark:border-white/10 transition">
+            加宽
+          </button>
+        </div>
+      </div>
+
+      <!-- 科学图表滚动容器 -->
+      <div class="flex-1 overflow-y-auto p-2.5 space-y-2.5 text-xs" id="rightChartsWrapper">
+
+        <!-- 🌊 水系编辑 -->
+        <div id="cardRiverEditor" class="rounded-xl bg-slate-50/80 dark:bg-slate-900/60 border border-blue-500/30 overflow-hidden shadow-sm transition-all duration-300">
+          <!-- 头部 -->
+          <div class="px-3 py-2 bg-gradient-to-r from-blue-900/20 to-cyan-900/10 flex items-center justify-between border-b border-blue-500/20">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="w-2 h-2 rounded-full bg-blue-500"></span>
+              <span class="font-bold text-slate-800 dark:text-blue-200 truncate">水系编辑</span>
+              <span class="hidden text-[10px] font-mono px-1.5 py-0.2 rounded bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20" id="riverEditBadge">待选</span>
+            </div>
+            <div class="flex items-center gap-1">
+              <button onclick="startDrawNewRiver()" class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition flex items-center gap-1" title="绘制新水系">
+                <span>✏️ 绘制</span>
+              </button>
+              <button id="btnMultiSelectMode" onclick="toggleMultiSelectMode()" class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 dark:bg-white/10 hover:bg-amber-500/20 text-slate-600 dark:text-slate-300 hover:text-amber-500 border border-slate-200/60 dark:border-white/10 transition" title="多选合并">
+                🔀 合并
+              </button>
+              <button onclick="toggleRiverTableDrawer()" class="text-xs text-blue-600 dark:text-blue-400 hover:underline px-1 py-0.5 rounded transition" title="水系总表">📋 河网</button>
+              <button onclick="toggleLakeTableDrawer()" class="text-xs text-sky-600 dark:text-sky-400 hover:underline px-1 py-0.5 rounded transition" title="湖库总表">🌊 湖库</button>
+              <button onclick="toggleGrdcTableDrawer()" class="text-xs text-cyan-600 dark:text-cyan-400 hover:underline px-1 py-0.5 rounded transition" title="GRDC 全球水文站总表">📡 测站</button>
+              <button onclick="clearRiverSelection()" id="riverClearBtn" class="hidden text-slate-400 hover:text-rose-500 text-[11px] px-1 py-0.5 rounded transition" title="取消选中">✕</button>
+            </div>
+          </div>
+
+          <div class="p-3 space-y-2.5">
+            <!-- 未选中河流时的引导状态 -->
+            <div id="riverEmptyState" class="text-slate-500 dark:text-slate-400 text-[11px] flex items-center justify-between py-0.5">
+              <span>点击地图河流即可弹出独立属性与节点编辑面板</span>
+            </div>
+
+            <!-- 多选合并容器（单河属性表单已独立至 #riverInspectorPanel） -->
+            <div id="riverMergeHost" class="space-y-2.5">
+              
+              <!-- 🔀 多选待合并河流专用面板 -->
+              <div id="riverMergeBox" class="hidden p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/30 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                    <span>🔀 合并水系</span>
+                    <span id="mergeCountBadge" class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-500/20 text-amber-500 font-bold">2 条</span>
+                  </span>
+                </div>
+
+                <!-- 待合并河流小清单 -->
+                <div id="mergeItemsList" class="space-y-1 max-h-28 overflow-y-auto pr-0.5 text-[11px]">
+                </div>
+
+                <!-- 合并后新河流名称输入 -->
+                <div>
+                  <label class="block text-[10px] text-slate-500 dark:text-slate-400 mb-0.5 font-medium">新名称</label>
+                  <input type="text" id="mergedNewRiverName" placeholder="合并后名称..." class="w-full px-2 py-1 rounded bg-white dark:bg-slate-800 border border-amber-500/30 text-xs font-bold text-slate-800 dark:text-white outline-none focus:border-amber-500">
+                </div>
+
+                <!-- 合并操作按键 -->
+                <div class="flex items-center justify-between gap-2 pt-1">
+                  <button type="button" onclick="cancelMultiSelect()" class="px-2 py-1 rounded text-[10px] text-slate-500 hover:text-slate-700 dark:hover:text-slate-200">清空</button>
+                  <button type="button" onclick="executeRiverMerge()" class="flex-1 py-1 px-3 rounded-lg bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-white font-bold text-xs shadow-md shadow-amber-500/20 active:scale-95 transition flex items-center justify-center gap-1">
+                    <span>⚡️ 确认合并</span>
+                  </button>
+                </div>
+              </div>
+
+            <!-- 多选合并盒保留于水系工具栏内，单河编辑已独立为顶层悬浮面板 -->
+            </div>
+          </div>
+        </div>
+
+        <!-- 🌊 湖泊水库属性编辑已独立为顶层悬浮信息面板 (#cardLakeEditor) -->
+
+        <!-- 📍 要素详情 -->
+        <div id="cardFeatureInspector" class="rounded-xl bg-slate-50/80 dark:bg-slate-900/60 border border-cyan-500/30 overflow-hidden shadow-sm transition-all duration-300">
+          <div class="px-3 py-2 bg-gradient-to-r from-cyan-900/20 to-blue-900/10 flex items-center justify-between border-b border-cyan-500/20">
+            <div class="flex items-center gap-1.5 min-w-0">
+              <span class="w-2 h-2 rounded-full bg-cyan-500"></span>
+              <span class="font-bold text-slate-800 dark:text-cyan-200 truncate" id="inspTitle">要素详情</span>
+              <span class="hidden text-[10px] font-mono px-1.5 py-0.2 rounded bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border border-cyan-500/20" id="inspBadge">就绪</span>
+            </div>
+            <div class="flex items-center gap-1">
+              <button onclick="clearFeatureInspection()" id="inspClearBtn" class="hidden text-slate-400 hover:text-rose-500 text-[11px] px-1 py-0.5 rounded transition">✕</button>
+            </div>
+          </div>
+          <div id="inspContent" class="p-3 space-y-2">
+            <!-- 默认未点选提示 -->
+            <div id="inspEmptyState" class="text-slate-500 dark:text-slate-400 text-[11px] py-0.5">
+              点击水库、断面、灌区或湖泊查看详情
+            </div>
+            <!-- 点选后的动态内容容器 -->
+            <div id="inspActiveState" class="hidden space-y-2">
+              <div class="flex items-baseline justify-between border-b border-slate-200/60 dark:border-white/[0.06] pb-1.5">
+                <div>
+                  <div class="font-bold text-slate-900 dark:text-white text-xs" id="inspName">托克托古尔水库</div>
+                  <div class="text-[10px] text-slate-400 font-mono" id="inspSub">吉尔吉斯斯坦 · 纳伦河上游</div>
+                </div>
+                <div class="text-[10px] font-mono text-cyan-600 dark:text-cyan-400" id="inspCoords">75.87°E, 41.83°N</div>
+              </div>
+
+              <!-- 遥感反演指标 -->
+              <div class="space-y-1">
+                <div class="text-[10px] font-bold text-slate-700 dark:text-slate-300">🛰️ 遥感监测</div>
+                <div class="grid grid-cols-2 gap-1.5 text-[11px] font-mono" id="inspRSGrid">
+                </div>
+              </div>
+
+              <!-- 水文实况 -->
+              <div class="space-y-1 pt-1 border-t border-slate-200/60 dark:border-white/[0.06]">
+                <div class="text-[10px] font-bold text-slate-700 dark:text-slate-300">🌊 水文实测</div>
+                <div class="grid grid-cols-2 gap-1.5 text-[11px] font-mono" id="inspHydroGrid">
+                </div>
+              </div>
+
+              <!-- 操作按钮 -->
+              <div class="flex items-center justify-end gap-1.5 pt-1 border-t border-slate-200/60 dark:border-white/[0.06]">
+                <button onclick="centerOnSelectedFeature()" class="px-2 py-0.5 rounded bg-slate-100 dark:bg-white/10 hover:bg-cyan-500/20 text-slate-600 dark:text-slate-300 hover:text-cyan-500 text-[10px] transition font-medium">📍 居中</button>
+                <button onclick="clearFeatureInspection()" class="px-2 py-0.5 rounded bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 text-slate-500 text-[10px] transition">收起</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+
+
+        <!-- ==================== 1. 综合态势 (overview) ==================== -->
+        <div id="view_overview" class="domain-view space-y-2.5">
+          <div id="domainRasterPanel_overview" class="domain-raster-slot"></div>
+        </div>
+
+
+        <!-- ==================== 2. 流域水系分级配置与河流湖泊属性控制台 (discharge) ==================== -->
+        <div id="view_discharge" class="domain-view hidden space-y-2.5">
+          <div id="domainRasterPanel_discharge" class="domain-raster-slot"></div>
+          
+          <!-- 🌊 卡片 1: 水系分级样式 -->
+          <div class="rounded-xl bg-slate-50/80 dark:bg-slate-900/60 border border-cyan-500/30 p-2.5 space-y-2 shadow-sm">
+            <div class="flex items-center justify-between pb-1 border-b border-slate-200/60 dark:border-white/10">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-cyan-500"></span>
+                <span class="font-bold text-xs text-slate-800 dark:text-white">水系分级样式</span>
+              </div>
+              <span id="totalRiversCountBadge" class="text-[10px] text-cyan-600 dark:text-cyan-400 font-mono font-bold bg-cyan-500/10 px-1.5 py-0.5 rounded">5,491 条</span>
+            </div>
+
+            <!-- 数据源过滤 -->
+            <div class="flex items-center justify-between bg-slate-100 dark:bg-slate-800/60 p-1 rounded-lg text-[10px] text-slate-600 dark:text-slate-300">
+              <span>数据源:</span>
+              <div class="flex items-center gap-1 font-sans">
+                <button type="button" id="btnFilterDsAll" onclick="setRiverDatasetFilterUI('all')" class="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-600 text-white shadow-sm transition">全部</button>
+                <button type="button" id="btnFilterDsR1" onclick="setRiverDatasetFilterUI('rivers1')" class="px-2 py-0.5 rounded text-[10px] bg-slate-200 dark:bg-white/10 text-slate-600 dark:text-slate-300 hover:bg-cyan-500/20 transition">主水网</button>
+                <button type="button" id="btnFilterDsR2" onclick="setRiverDatasetFilterUI('rivers2')" class="px-2 py-0.5 rounded text-[10px] bg-slate-200 dark:bg-white/10 text-slate-600 dark:text-slate-300 hover:bg-cyan-500/20 transition">骨干</button>
+              </div>
+            </div>
+
+            <!-- 批量维护与保存 -->
+            <div class="flex items-center justify-between gap-1 p-1 rounded-lg bg-cyan-500/10 border border-cyan-500/20 text-[10px]">
+              <span class="text-cyan-700 dark:text-cyan-300 font-medium">批量维护:</span>
+              <div class="flex items-center gap-1">
+                <button type="button" id="btnRestoreHiddenToolbar" onclick="restoreAllHiddenRiversUI()" class="px-2 py-0.5 rounded bg-amber-600 hover:bg-amber-500 text-white font-bold transition shadow-sm flex items-center gap-1" title="一键恢复所有隐藏河流">
+                  <span>👁️ 恢复隐藏</span>
+                  <span id="hiddenRiversCountBadgeToolbar" class="hidden text-[9px] bg-black/25 px-1 rounded-full font-mono font-bold">0</span>
+                </button>
+                <button type="button" onclick="batchApplyAllRiverAttributesUI()" class="px-2 py-0.5 rounded bg-cyan-600 hover:bg-cyan-500 text-white font-bold transition shadow-sm">⚡️ 批量赋属性</button>
+                <button type="button" onclick="saveAllRiversToServerUI()" class="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-500 text-white font-bold transition shadow-sm">💾 保存</button>
+              </div>
+            </div>
+
+            <!-- 👁️ 隐藏河流动态智能监测与清单抽屉 (当存在隐藏河流时自动高亮展开提示) -->
+            <div id="hiddenRiversControlBox" class="hidden p-2 rounded-lg bg-amber-500/15 border border-amber-500/35 space-y-1.5 text-[11px] transition-all">
+              <div class="flex items-center justify-between">
+                <span class="font-bold text-amber-700 dark:text-amber-300 flex items-center gap-1">
+                  <span>👁️ 存在隐藏水系</span>
+                  <span id="hiddenRiversNoticeCount" class="font-mono bg-amber-500/25 text-amber-700 dark:text-amber-300 px-1.5 py-0.2 rounded font-bold text-[10px]">0 条</span>
+                </span>
+                <button type="button" onclick="toggleHiddenRiversDrawerUI()" id="btnToggleHiddenRiversDrawer" class="text-amber-600 dark:text-amber-400 hover:underline text-[10px] flex items-center gap-0.5">
+                  <span id="txtToggleHiddenDrawer">展开清单 ▾</span>
+                </button>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <button type="button" onclick="restoreAllHiddenRiversUI()" class="flex-1 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs shadow-sm transition flex items-center justify-center gap-1 active:scale-95">
+                  <span>✨ 一键恢复全部隐藏水系</span>
+                </button>
+              </div>
+
+              <!-- 隐藏河流明细列表抽屉 -->
+              <div id="hiddenRiversListDrawer" class="hidden space-y-1 max-h-36 overflow-y-auto pr-0.5 no-scrollbar border-t border-amber-500/20 pt-1 text-[10px]">
+              </div>
+            </div>
+
+            <!-- 快捷预设筛选 -->
+            <div class="flex items-center justify-between gap-1 text-[11px]">
+              <span class="text-slate-400 text-[10px]">快捷显示:</span>
+              <div class="flex items-center gap-1 font-sans">
+                <button type="button" id="btnQuickFilterAll" onclick="quickFilterRiverLevels('all')" class="px-2 py-0.5 rounded-md bg-cyan-600 text-white font-medium text-[10px] hover:bg-cyan-500 transition">全部</button>
+                <button type="button" id="btnQuickFilter12" onclick="quickFilterRiverLevels('main12')" class="px-2 py-0.5 rounded-md bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-300 font-medium text-[10px] hover:bg-cyan-500/20 transition">1~2级</button>
+                <button type="button" id="btnQuickFilter13" onclick="quickFilterRiverLevels('main13')" class="px-2 py-0.5 rounded-md bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-300 font-medium text-[10px] hover:bg-cyan-500/20 transition">1~3级</button>
+              </div>
+            </div>
+
+            <!-- 渲染策略模式切换 -->
+            <div class="flex items-center justify-between bg-slate-100 dark:bg-slate-800/60 p-1 rounded-lg text-[10px] text-slate-600 dark:text-slate-300">
+              <span>渲染策略:</span>
+              <div class="flex items-center gap-1 font-sans">
+                <label class="flex items-center gap-1 cursor-pointer">
+                  <input type="radio" name="riverStyleModeRadio" value="level_override" checked onchange="onRiverStyleModeChange('level_override')" class="accent-cyan-500">
+                  <span>按级统一</span>
+                </label>
+                <label class="flex items-center gap-1 cursor-pointer ml-1.5">
+                  <input type="radio" name="riverStyleModeRadio" value="level_base" onchange="onRiverStyleModeChange('level_base')" class="accent-cyan-500">
+                  <span>个性配色</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- 1级 ~ 5级 分级样式卡片容器 -->
+            <div id="riverLevelControlList" class="space-y-1.5 max-h-[480px] overflow-y-auto pr-0.5 no-scrollbar">
+            </div>
+
+            <div class="flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-white/10 text-[10px]">
+              <button type="button" onclick="restoreAllHiddenRiversUI()" class="text-amber-600 dark:text-amber-400 hover:underline flex items-center gap-1 font-semibold">
+                <span>👁️ 全部恢复可见</span>
+              </button>
+              <button type="button" onclick="resetRiverLevelStylesAndAttrsUI()" class="text-cyan-600 dark:text-cyan-400 hover:underline">
+                🔄 恢复推荐
+              </button>
+            </div>
+          </div>
+
+          <!-- 💧 卡片 2: 湖泊样式 -->
+          <div class="rounded-xl bg-slate-50/80 dark:bg-slate-900/60 border border-blue-500/30 p-2.5 space-y-2 shadow-sm">
+            <div class="flex items-center justify-between pb-1 border-b border-slate-200/60 dark:border-white/10">
+              <div class="flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-blue-500"></span>
+                <span class="font-bold text-xs text-slate-800 dark:text-white">湖泊样式</span>
+              </div>
+              <label class="flex items-center gap-1 text-[11px] font-bold text-blue-500 cursor-pointer">
+                <input type="checkbox" id="chkLakeVisible" checked onchange="onLakeVisibilityChange(this.checked)" class="accent-blue-500 rounded">
+                <span>显示湖泊</span>
+              </label>
+            </div>
+
+            <!-- 湖泊水体填充色彩与透明度 -->
+            <div class="grid grid-cols-2 gap-2 text-[11px]">
+              <div class="space-y-0.5">
+                <div class="flex justify-between text-slate-400 text-[10px]">
+                  <span>填充色</span>
+                  <span id="lakeFillColorTxt" class="font-mono">#2B83BA</span>
+                </div>
+                <input type="color" id="pickerLakeFillColor" value="#2B83BA" oninput="onLakeFillColorInput(this.value)" class="w-7 h-6 rounded border border-slate-300 dark:border-slate-700 cursor-pointer bg-transparent">
+              </div>
+
+              <div class="space-y-0.5">
+                <div class="flex justify-between text-slate-400 text-[10px]">
+                  <span>透明度</span>
+                  <span id="lakeOpacityTxt" class="font-mono font-bold text-blue-500">45%</span>
+                </div>
+                <input type="range" id="sliderLakeOpacity" min="5" max="100" value="45" oninput="onLakeOpacityInput(this.value)" class="w-full accent-blue-500 cursor-pointer">
+              </div>
+            </div>
+
+            <!-- 湖泊岸线描边与粗细 -->
+            <div class="grid grid-cols-2 gap-2 text-[11px] pt-1">
+              <div class="space-y-0.5">
+                <div class="flex justify-between text-slate-400 text-[10px]">
+                  <span>描边色</span>
+                  <span id="lakeStrokeColorTxt" class="font-mono">#38BDF8</span>
+                </div>
+                <input type="color" id="pickerLakeStrokeColor" value="#38BDF8" oninput="onLakeStrokeColorInput(this.value)" class="w-7 h-6 rounded border border-slate-300 dark:border-slate-700 cursor-pointer bg-transparent">
+              </div>
+
+              <div class="space-y-0.5">
+                <div class="flex justify-between text-slate-400 text-[10px]">
+                  <span>线宽</span>
+                  <span id="lakeStrokeWidthTxt" class="font-mono font-bold text-blue-500">1.4 px</span>
+                </div>
+                <input type="range" id="sliderLakeStrokeWidth" min="0.4" max="6.0" step="0.2" value="1.4" oninput="onLakeStrokeWidthInput(this.value)" class="w-full accent-blue-500 cursor-pointer">
+              </div>
+            </div>
+
+            <!-- 湖泊注记开关 -->
+            <div class="flex items-center justify-between pt-1 border-t border-slate-200/50 dark:border-white/5 text-[10px]">
+              <label class="flex items-center gap-1 text-slate-600 dark:text-slate-300 cursor-pointer">
+                <input type="checkbox" id="chkLakeLabel" checked onchange="onLakeLabelChange(this.checked)" class="accent-blue-500 rounded">
+                <span>显示湖泊名称</span>
+              </label>
+              <button type="button" onclick="resetLakeStyleUI()" class="text-blue-500 hover:underline">🔄 恢复默认</button>
+            </div>
+          </div>
+
+          <!-- ❄️ 卡片 2.5: 冰川样式与融雪属性 -->
+          <div class="rounded-xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200/70 dark:border-white/[0.06] p-3 space-y-2.5">
+            <div class="flex items-center justify-between border-b border-slate-200/60 dark:border-white/10 pb-2">
+              <div class="flex items-center gap-1.5">
+                <span class="text-sm">❄️</span>
+                <span class="font-bold text-xs text-slate-800 dark:text-white">冰川样式与属性</span>
+              </div>
+              <label class="flex items-center gap-1 text-[11px] font-bold text-sky-500 cursor-pointer">
+                <input type="checkbox" id="chkGlacierVisible" checked onchange="onGlacierVisibilityChange(this.checked)" class="accent-sky-500 rounded">
+                <span>显示冰川</span>
+              </label>
+            </div>
+
+            <!-- 冰川填充色与透明度 -->
+            <div class="grid grid-cols-2 gap-2 text-[11px]">
+              <div class="space-y-0.5">
+                <div class="flex justify-between text-slate-400 text-[10px]">
+                  <span>填充色</span>
+                  <span id="glacierFillColorTxt" class="font-mono">#BAE6FD</span>
+                </div>
+                <input type="color" id="pickerGlacierFillColor" value="#BAE6FD" oninput="onGlacierFillColorInput(this.value)" class="w-7 h-6 rounded border border-slate-300 dark:border-slate-700 cursor-pointer bg-transparent">
+              </div>
+
+              <div class="space-y-0.5">
+                <div class="flex justify-between text-slate-400 text-[10px]">
+                  <span>透明度</span>
+                  <span id="glacierOpacityTxt" class="font-mono font-bold text-sky-500">45%</span>
+                </div>
+                <input type="range" id="sliderGlacierOpacity" min="5" max="100" value="45" oninput="onGlacierOpacityInput(this.value)" class="w-full accent-sky-500 cursor-pointer">
+              </div>
+            </div>
+
+            <!-- 冰川描边色与线宽 -->
+            <div class="grid grid-cols-2 gap-2 text-[11px] pt-1">
+              <div class="space-y-0.5">
+                <div class="flex justify-between text-slate-400 text-[10px]">
+                  <span>描边色</span>
+                  <span id="glacierStrokeColorTxt" class="font-mono">#38BDF8</span>
+                </div>
+                <input type="color" id="pickerGlacierStrokeColor" value="#38BDF8" oninput="onGlacierStrokeColorInput(this.value)" class="w-7 h-6 rounded border border-slate-300 dark:border-slate-700 cursor-pointer bg-transparent">
+              </div>
+
+              <div class="space-y-0.5">
+                <div class="flex justify-between text-slate-400 text-[10px]">
+                  <span>线宽</span>
+                  <span id="glacierStrokeWidthTxt" class="font-mono font-bold text-sky-500">0.9 px</span>
+                </div>
+                <input type="range" id="sliderGlacierStrokeWidth" min="0.2" max="4.0" step="0.1" value="0.9" oninput="onGlacierStrokeWidthInput(this.value)" class="w-full accent-sky-500 cursor-pointer">
+              </div>
+            </div>
+
+            <!-- 冰川水文属性：最小面积过滤与度日融雪因子 -->
+            <div class="grid grid-cols-2 gap-2 text-[10px] pt-1 border-t border-slate-200/50 dark:border-white/5">
+              <div class="space-y-0.5">
+                <div class="flex justify-between text-slate-400">
+                  <span>面积过滤</span>
+                  <span id="glacierMinAreaTxt" class="font-mono font-bold text-sky-600 dark:text-sky-400">全部</span>
+                </div>
+                <input type="range" id="sliderGlacierMinArea" min="0" max="200" step="10" value="0" oninput="onGlacierMinAreaInput(this.value)" class="w-full accent-sky-500 cursor-pointer">
+              </div>
+              <div class="space-y-0.5">
+                <div class="flex justify-between text-slate-400">
+                  <span>度日因子</span>
+                  <span class="font-mono text-slate-400">mm/d·℃</span>
+                </div>
+                <input type="number" id="inputGlacierMeltFactor" value="4.5" min="1.0" max="15.0" step="0.5" onchange="onGlacierMeltFactorInput(this.value)" class="w-full text-[10px] bg-slate-100 dark:bg-black/30 border border-slate-300 dark:border-white/10 rounded px-1.5 py-0.5 font-mono text-slate-700 dark:text-slate-200 focus:outline-none focus:border-sky-500">
+              </div>
+            </div>
+
+            <div class="flex items-center justify-end pt-1 border-t border-slate-200/50 dark:border-white/5 text-[10px]">
+              <button type="button" onclick="resetGlacierStyleUI()" class="text-sky-500 hover:underline">🔄 恢复默认</button>
+            </div>
+          </div>
+
+          <!-- 📊 卡片 3: 控制断面流量与履约 -->
+          <div class="rounded-xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200/70 dark:border-white/[0.06] overflow-hidden">
+            <button onclick="toggleAccordion('cardHydrograph')" class="w-full px-3 py-2 flex items-center justify-between font-semibold text-xs text-slate-700 dark:text-slate-200">
+              <span>断面月均流量 (m³/s)</span>
+              <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+            <div id="cardHydrograph" class="accordion-content px-3 pb-3 pt-1 border-t border-slate-200/50 dark:border-white/[0.04]">
+              <div class="h-44 w-full relative">
+                <canvas id="hydrographCanvas" class="w-full h-full block"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div class="rounded-xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200/70 dark:border-white/[0.06] p-2.5 space-y-1.5">
+            <div class="font-semibold text-xs text-slate-700 dark:text-slate-200">控制断面履约</div>
+            <div class="overflow-x-auto">
+              <table class="w-full text-[11px] font-mono text-left">
+                <thead class="text-slate-400 border-b border-slate-200 dark:border-white/10">
+                  <tr>
+                    <th class="pb-1.5">控制断面</th>
+                    <th class="pb-1.5">协议红线</th>
+                    <th class="pb-1.5">当前流量</th>
+                    <th class="pb-1.5 text-right">状态</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200/50 dark:divide-white/[0.05]">
+                  <tr>
+                    <td class="py-1 font-sans">托克托古尔出库</td>
+                    <td class="py-1">380 m³/s</td>
+                    <td class="py-1 text-cyan-500 font-bold">425 m³/s</td>
+                    <td class="py-1 text-right text-emerald-500">达标</td>
+                  </tr>
+                  <tr>
+                    <td class="py-1 font-sans">恰尔达拉跨国站</td>
+                    <td class="py-1">450 m³/s</td>
+                    <td class="py-1 text-cyan-500 font-bold">472 m³/s</td>
+                    <td class="py-1 text-right text-emerald-500">达标</td>
+                  </tr>
+                  <tr>
+                    <td class="py-1 font-sans">卡拉库姆渠首</td>
+                    <td class="py-1">320 m³/s</td>
+                    <td class="py-1 text-amber-500 font-bold">308 m³/s</td>
+                    <td class="py-1 text-right text-amber-500">偏枯预警</td>
+                  </tr>
+                  <tr>
+                    <td class="py-1 font-sans">咸海三角洲入流</td>
+                    <td class="py-1">140 m³/s</td>
+                    <td class="py-1 text-blue-500 font-bold">165 m³/s</td>
+                    <td class="py-1 text-right text-emerald-500">达标</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+
+        <!-- ==================== 3. 地下水与含水层储量 (groundwater) ==================== -->
+        <div id="view_groundwater" class="domain-view hidden space-y-2.5">
+          <div id="domainRasterPanel_groundwater" class="domain-raster-slot"></div>
+          <div class="rounded-xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200/70 dark:border-white/[0.06] overflow-hidden">
+            <button onclick="toggleAccordion('cardGrace')" class="w-full px-3 py-2 flex items-center justify-between font-semibold text-slate-700 dark:text-slate-200">
+              <span>GRACE 卫星反演地下水储量异常 (2002-2035)</span>
+              <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+            <div id="cardGrace" class="accordion-content px-3 pb-3 pt-1 border-t border-slate-200/50 dark:border-white/[0.04]">
+              <div class="h-48 w-full relative">
+                <canvas id="graceCanvas" class="w-full h-full block"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 font-mono text-[11px]">
+            <div class="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200/70 dark:border-white/[0.06]">
+              <span class="text-slate-400 text-[10px] block font-sans">平原灌区平均潜水埋深</span>
+              <span class="text-sm font-bold text-purple-500 mt-0.5 block">1.95 m</span>
+              <span class="text-[10px] text-amber-500 font-sans">逼近毛管返盐临界深度(1.8m)</span>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200/70 dark:border-white/[0.06]">
+              <span class="text-slate-400 text-[10px] block font-sans">浅层地下水矿化度 (TDS)</span>
+              <span class="text-sm font-bold text-amber-500 mt-0.5 block">3.25 g/L</span>
+              <span class="text-[10px] text-emerald-500 font-sans">暗管排盐后下降 0.6g/L</span>
+            </div>
+          </div>
+        </div>
+
+
+        <!-- ==================== 4. 农业水效与水盐动态 (agriculture) ==================== -->
+        <div id="view_agriculture" class="domain-view hidden space-y-2.5">
+          <div id="domainRasterPanel_agriculture" class="domain-raster-slot"></div>
+          <div class="rounded-xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200/70 dark:border-white/[0.06] overflow-hidden">
+            <button onclick="toggleAccordion('cardCropWP')" class="w-full px-3 py-2 flex items-center justify-between font-semibold text-slate-700 dark:text-slate-200">
+              <span>主要作物水分生产力 (WP) 与节水对比</span>
+              <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+            <div id="cardCropWP" class="accordion-content px-3 pb-3 pt-1 border-t border-slate-200/50 dark:border-white/[0.04]">
+              <div class="h-44 w-full relative">
+                <canvas id="cropWPCanvas" class="w-full h-full block"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div class="rounded-xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200/70 dark:border-white/[0.06] p-3 space-y-2">
+            <div class="flex justify-between items-center">
+              <span class="font-semibold text-slate-700 dark:text-slate-200">0~120cm 根系层土壤水盐剖面 (HYDRUS耦合)</span>
+              <span class="text-[10px] font-mono text-emerald-500">脱盐率 +26.4%</span>
+            </div>
+            <div class="space-y-1.5 text-[11px] font-mono">
+              <div class="p-2 rounded-lg bg-amber-500/10 border border-amber-500/20 flex justify-between">
+                <span>表土蒸发层 (0-20cm)</span>
+                <span class="text-amber-500">ECe: 2.8 dS/m | θ: 0.19</span>
+              </div>
+              <div class="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex justify-between">
+                <span>主根吸水层 (20-60cm)</span>
+                <span class="text-emerald-500">ECe: 1.9 dS/m | θ: 0.28</span>
+              </div>
+              <div class="p-2 rounded-lg bg-cyan-500/10 border border-cyan-500/20 flex justify-between">
+                <span>暗管淋洗层 (60-120cm)</span>
+                <span class="text-cyan-500">排盐通量: 18.4 t/ha</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+
+        <!-- ==================== 5. 生态环境与尾闾湖 (ecology) ==================== -->
+        <div id="view_ecology" class="domain-view hidden space-y-2.5">
+          <div id="domainRasterPanel_ecology" class="domain-raster-slot"></div>
+          <div class="rounded-xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200/70 dark:border-white/[0.06] overflow-hidden">
+            <button onclick="toggleAccordion('cardAralEco')" class="w-full px-3 py-2 flex items-center justify-between font-semibold text-slate-700 dark:text-slate-200">
+              <span>尾闾咸海面积 (km²) 与水体盐度 (g/L) 演化</span>
+              <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+            <div id="cardAralEco" class="accordion-content px-3 pb-3 pt-1 border-t border-slate-200/50 dark:border-white/[0.04]">
+              <div class="h-48 w-full relative">
+                <canvas id="aralEcologyCanvas" class="w-full h-full block"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2 text-[11px] font-mono">
+            <div class="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200/70 dark:border-white/[0.06]">
+              <span class="text-slate-400 text-[10px] block font-sans">干涸湖盆盐尘暴产尘量</span>
+              <span class="text-sm font-bold text-amber-500 mt-0.5 block">3,850 万吨/年</span>
+              <span class="text-[10px] text-emerald-500 font-sans">固沙林削减 34% 盐尘</span>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200/70 dark:border-white/[0.06]">
+              <span class="text-slate-400 text-[10px] block font-sans">三角洲湿地植被 NDVI</span>
+              <span class="text-sm font-bold text-teal-500 mt-0.5 block">0.46 (+0.09)</span>
+              <span class="text-[10px] text-teal-400 font-sans">芦苇与胡杨林恢复良好</span>
+            </div>
+          </div>
+        </div>
+
+
+        <!-- ==================== 6. 未来气候变化应对 (climate) ==================== -->
+        <div id="view_climate" class="domain-view hidden space-y-2.5">
+          <div id="domainRasterPanel_climate" class="domain-raster-slot"></div>
+          <div class="rounded-xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200/70 dark:border-white/[0.06] overflow-hidden">
+            <button onclick="toggleAccordion('cardExtreme')" class="w-full px-3 py-2 flex items-center justify-between font-semibold text-slate-700 dark:text-slate-200">
+              <span>CMIP6 极端连旱频率与冰川径流拐点预测</span>
+              <svg class="w-3.5 h-3.5 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+            </button>
+            <div id="cardExtreme" class="accordion-content px-3 pb-3 pt-1 border-t border-slate-200/50 dark:border-white/[0.04]">
+              <div class="h-44 w-full relative">
+                <canvas id="extremeClimateCanvas" class="w-full h-full block"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div class="rounded-xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200/70 dark:border-white/[0.06] p-3 space-y-2">
+            <div class="font-semibold text-slate-700 dark:text-slate-200">适应性应对工程成本-效益比 (B/C Ratio)</div>
+            <div class="space-y-1.5 text-[11px] font-mono">
+              <div class="flex justify-between"><span>跨国“夏水冬电”互换机制</span><span class="text-emerald-500 font-bold">B/C = 4.15</span></div>
+              <div class="flex justify-between"><span>中游灌区滴灌与暗管排盐</span><span class="text-emerald-500 font-bold">B/C = 3.42</span></div>
+              <div class="flex justify-between"><span>梯级水库群多目标防洪抗旱</span><span class="text-cyan-500 font-bold">B/C = 2.85</span></div>
+              <div class="flex justify-between"><span>干涸咸海湖底梭梭固沙林</span><span class="text-teal-500 font-bold">B/C = 2.18</span></div>
+            </div>
+          </div>
+        </div>
+
+
+        <!-- ==================== 7. WEFE 协同优化与博弈 (wefe) ==================== -->
+        <div id="view_wefe" class="domain-view hidden space-y-2.5">
+          <div id="domainRasterPanel_wefe" class="domain-raster-slot"></div>
+          <div class="rounded-xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200/70 dark:border-white/[0.06] overflow-hidden">
+            <button onclick="toggleAccordion('cardParallel')" class="w-full px-3 py-2 flex items-center justify-between font-semibold text-slate-700 dark:text-slate-200">
+              <span>NSGA-III 高维帕累托最优解集平行坐标</span>
+              <span class="text-[10px] font-mono text-cyan-500">84 组解</span>
+            </button>
+            <div id="cardParallel" class="accordion-content px-3 pb-3 pt-1 border-t border-slate-200/50 dark:border-white/[0.04]">
+              <div class="h-44 w-full relative">
+                <canvas id="parallelCanvas" class="w-full h-full block"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <div class="rounded-xl bg-slate-50/70 dark:bg-slate-900/50 border border-slate-200/70 dark:border-white/[0.06] overflow-hidden">
+            <button onclick="toggleAccordion('cardGame')" class="w-full px-3 py-2 flex items-center justify-between font-semibold text-slate-700 dark:text-slate-200">
+              <span>Shapley 合作收益 (亿美元)</span>
+              <span class="text-[10px] font-mono text-emerald-500">+18.5亿$</span>
+            </button>
+            <div id="cardGame" class="accordion-content px-3 pb-3 pt-1 border-t border-slate-200/50 dark:border-white/[0.04]">
+              <div class="h-40 w-full relative">
+                <canvas id="gameCanvas" class="w-full h-full block"></canvas>
+              </div>
+            </div>
+          </div>
+        </div>
+
+
+      </div>
+    </aside>
+
+    <!-- 2.4 左下角：极简轻量胶囊控制坞 -->
+    <div id="mapOverlayTools" class="absolute bottom-20 left-1/2 -translate-x-1/2 md:left-6 md:translate-x-0 z-20 flex flex-col items-start gap-1.5 transition-all duration-300">
+      
+      <!-- 🎨 DEM 配色调节坞 (纯高程数值与对应色彩微调，支持自定义添加特定高程与本地持久化) -->
+      <div id="demColormapDock" class="hidden glass-panel rounded-2xl p-2.5 shadow-2xl border border-amber-500/30 dark:border-amber-400/20 backdrop-blur-xl w-72 flex flex-col gap-2 z-30 transition-all duration-200">
+        <!-- 头部 -->
+        <div class="flex items-center justify-between pb-1 border-b border-slate-200/60 dark:border-white/10 gap-1">
+          <div class="flex items-center gap-1 whitespace-nowrap">
+            <span class="text-xs">🎨</span>
+            <span class="text-[11px] font-bold text-amber-600 dark:text-amber-400">DEM 高程配色</span>
+          </div>
+          <div class="flex items-center gap-1 shrink-0">
+            <button onclick="addDEMColorStop()" class="text-[10px] text-cyan-600 dark:text-cyan-400 font-semibold px-1.5 py-0.5 rounded bg-cyan-500/10 hover:bg-cyan-500/20 transition flex items-center gap-0.5 whitespace-nowrap" title="添加特定高程">
+              <span>＋</span><span>色阶</span>
+            </button>
+            <button onclick="saveDEMColormap()" class="text-[10px] text-amber-500 hover:text-amber-400 font-semibold px-1.5 py-0.5 rounded bg-amber-500/10 hover:bg-amber-500/20 transition flex items-center gap-0.5 whitespace-nowrap" title="保存当前方案">
+              <span>💾</span><span>保存</span>
+            </button>
+            <button onclick="resetDEMColormap()" class="text-[10px] text-slate-400 hover:text-cyan-500 px-1 py-0.5 rounded transition" title="恢复默认 DEM">↺</button>
+            <button onclick="toggleDEMColormapDock(false)" class="text-[10px] text-slate-400 hover:text-rose-500 px-1 py-0.5 rounded transition" title="关闭">✕</button>
+          </div>
+        </div>
+
+        <!-- 方案切换与另存为新底图 -->
+        <div class="flex items-center gap-1 text-[10px]">
+          <select id="demPresetSelect" onchange="onDEMPresetSelectChange(this.value)" class="flex-1 min-w-0 bg-slate-100 dark:bg-black/30 border border-slate-300 dark:border-white/10 rounded px-1.5 py-0.5 text-[10px] text-slate-700 dark:text-slate-200 focus:outline-none focus:border-amber-500">
+            <option value="dem_custom">🏔️ 默认 DEM</option>
+          </select>
+          <button type="button" onclick="openNewDEMCreator()" class="px-1.5 py-0.5 rounded bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25 font-semibold shrink-0 transition" title="另存为一套新的 DEM 底图">＋存为新底图</button>
+        </div>
+
+        <!-- 另存为新底图内联命名条 -->
+        <div id="demNewPresetRow" class="hidden flex items-center gap-1 p-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/25">
+          <input type="text" id="demNewPresetNameInput" placeholder="输入新 DEM 名称..." onkeydown="if(event.key==='Enter') saveAsNewDEMPreset()" class="flex-1 min-w-0 text-[10px] bg-white dark:bg-slate-900 border border-slate-300 dark:border-white/15 rounded px-1.5 py-0.5 text-slate-800 dark:text-slate-100 focus:outline-none focus:border-emerald-500">
+          <button type="button" onclick="saveAsNewDEMPreset()" class="px-1.5 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white text-[10px] font-semibold shrink-0 transition">确定</button>
+          <button type="button" onclick="document.getElementById('demNewPresetRow')?.classList.add('hidden')" class="px-1 py-0.5 text-[10px] text-slate-400 hover:text-rose-500 transition">✕</button>
+        </div>
+
+        <!-- 连续渐变色带预览 -->
+        <div class="flex flex-col gap-0.5">
+          <div id="demGradientPreview" class="h-2 w-full rounded-full shadow-inner border border-black/10 dark:border-white/20" style="background: linear-gradient(to right, #2E7559, #6BA84D, #C6C96B, #DBAC5C, #B87344, #8C6455, #FFFFFF)"></div>
+          <div class="flex justify-between text-[9px] font-mono text-slate-400 px-0.5">
+            <span id="gradMinElev">-50m</span>
+            <span id="gradMaxElev">4500m</span>
+          </div>
+        </div>
+
+        <!-- 具体高程配色方案微调列表 (仅保留高程数值与对应颜色，无冗余地貌说明) -->
+        <div class="flex flex-col gap-0.5 max-h-48 overflow-y-auto no-scrollbar pr-0.5" id="demColorStopsList">
+          <!-- 动态渲染各高程阶梯 -->
+        </div>
+
+        <!-- 添加特定高程快捷按钮 -->
+        <button onclick="addDEMColorStop()" class="w-full py-1 rounded-lg border border-dashed border-amber-500/40 hover:border-amber-500 hover:bg-amber-500/10 text-amber-600 dark:text-amber-400 text-[10px] font-medium flex items-center justify-center gap-1 transition">
+          <span>＋ 添加特定高程</span>
+        </button>
+
+        <!-- 高程区间 (米) -->
+        <div class="flex items-center justify-between pt-1 border-t border-slate-200/60 dark:border-white/10 text-[10px] text-slate-500 dark:text-slate-400">
+          <span>高程 (m)</span>
+          <div class="flex items-center gap-1 font-mono">
+            <input type="number" id="demMinElevInput" value="-50" min="-500" max="2000" step="50" onchange="onDEMRangeChange()" class="w-14 text-[10px] bg-slate-100 dark:bg-black/30 border border-slate-300 dark:border-white/10 rounded px-1 py-0.5 font-mono text-center text-slate-700 dark:text-slate-200 focus:outline-none focus:border-amber-500">
+            <span>~</span>
+            <input type="number" id="demMaxElevInput" value="4500" min="500" max="8000" step="100" onchange="onDEMRangeChange()" class="w-14 text-[10px] bg-slate-100 dark:bg-black/30 border border-slate-300 dark:border-white/10 rounded px-1 py-0.5 font-mono text-center text-slate-700 dark:text-slate-200 focus:outline-none focus:border-amber-500">
+          </div>
+        </div>
+
+        <!-- 立体阴影与反转控制 -->
+        <div class="flex flex-col gap-1 pt-1 border-t border-slate-200/60 dark:border-white/10 text-[10px]">
+          <div class="flex items-center justify-between">
+            <label class="flex items-center gap-1.5 cursor-pointer text-slate-700 dark:text-slate-200">
+              <input type="checkbox" id="demHillshadeCheck" checked onchange="onDEMHillshadeToggle(this.checked)" class="rounded text-amber-500 focus:ring-0">
+              <span>立体阴影</span>
+            </label>
+            <button onclick="onDEMInvertToggle()" id="demInvertBtn" class="text-[9px] px-1.5 py-0.5 rounded bg-slate-200 dark:bg-white/10 hover:bg-cyan-500/20 text-slate-600 dark:text-slate-300 transition">反转</button>
+          </div>
+          <div class="flex items-center gap-2 pt-0.5">
+            <input type="range" id="demHillshadeSlider" min="0" max="100" value="65" oninput="onDEMHillshadeIntensity(this.value)" class="w-full h-1 bg-slate-300 dark:bg-white/20 rounded accent-amber-500 cursor-pointer">
+            <span id="demHillshadeVal" class="text-[9px] font-mono text-slate-400 w-6 text-right">65%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- 主功能胶囊条 (仅保留两大类别：底图 与 图层管理) -->
+      <div class="glass-panel rounded-full px-2.5 py-1 text-[11px] flex items-center gap-1.5 shadow-lg border border-slate-200/80 dark:border-white/10 backdrop-blur-md">
+        <!-- 大类一：底图 (Base Map) -->
+        <div class="relative">
+          <button onclick="toggleMapPillMenu('baseMenu')" class="px-2.5 py-0.5 rounded-full bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-600 dark:text-cyan-300 font-semibold flex items-center gap-1 transition">
+            <span id="activeBaseLabel">🛰️ 谷歌遥感</span>
+            <svg class="w-3 h-3 text-cyan-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          <div id="baseMenu" class="hidden absolute bottom-full mb-2 left-0 glass-panel rounded-xl p-1.5 shadow-2xl flex flex-col gap-0.5 w-44 border border-slate-200/80 dark:border-white/10 z-30 max-h-[460px] overflow-y-auto no-scrollbar">
+            
+            <!-- 1. 卫星遥感 -->
+            <div class="text-[9px] font-bold text-cyan-600 dark:text-cyan-400 px-1.5 pt-0.5">
+              🛰️ 遥感
+            </div>
+            <button onclick="selectBaseMap('google_hybrid', '🛰️ 谷歌遥感')" data-basemap-key="google_hybrid" class="px-2 py-1 text-left rounded hover:bg-cyan-500/20 text-slate-700 dark:text-slate-200 transition text-[11px] flex items-center justify-between group">
+              <span class="font-medium group-hover:text-cyan-500 truncate">🛰️ 谷歌遥感</span>
+              <span onclick="event.stopPropagation(); setDefaultBaseMap('google_hybrid', '🛰️ 谷歌遥感')" class="star-btn cursor-pointer px-1 py-0.5 text-xs transition select-none" title="设为默认">☆</span>
+            </button>
+            <button onclick="selectBaseMap('esri_hybrid', '🛰️ Esri遥感')" data-basemap-key="esri_hybrid" class="px-2 py-1 text-left rounded hover:bg-cyan-500/20 text-slate-700 dark:text-slate-200 transition text-[11px] flex items-center justify-between group">
+              <span class="group-hover:text-cyan-500 truncate">🛰️ Esri遥感</span>
+              <span onclick="event.stopPropagation(); setDefaultBaseMap('esri_hybrid', '🛰️ Esri遥感')" class="star-btn cursor-pointer px-1 py-0.5 text-xs transition select-none" title="设为默认">☆</span>
+            </button>
+            <button onclick="selectBaseMap('esri_satellite', '🌍 纯净影像')" data-basemap-key="esri_satellite" class="px-2 py-1 text-left rounded hover:bg-cyan-500/20 text-slate-700 dark:text-slate-200 transition text-[11px] flex items-center justify-between group">
+              <span class="group-hover:text-cyan-500 truncate">🌍 纯净影像</span>
+              <span onclick="event.stopPropagation(); setDefaultBaseMap('esri_satellite', '🌍 纯净影像')" class="star-btn cursor-pointer px-1 py-0.5 text-xs transition select-none" title="设为默认">☆</span>
+            </button>
+
+            <!-- 2. 高程与水文地形 -->
+            <div class="text-[9px] font-bold text-amber-500 dark:text-amber-400 px-1.5 pt-1.5 border-t border-slate-200/60 dark:border-white/10 flex items-center justify-between">
+              <span>🏔️ 高程与地形</span>
+              <button type="button" onclick="openNewDEMCreator()" class="text-[9px] text-emerald-600 dark:text-emerald-400 hover:underline font-semibold" title="新增自定义配色 DEM 底图">＋新增DEM</button>
+            </div>
+            <button onclick="selectBaseMap('dem_custom', '🏔️ 默认 DEM')" data-basemap-key="dem_custom" class="px-2 py-1 text-left rounded hover:bg-cyan-500/20 text-slate-700 dark:text-slate-200 transition text-[11px] flex items-center justify-between group">
+              <span class="group-hover:text-amber-500 truncate font-semibold text-amber-600 dark:text-amber-400">🏔️ 默认 DEM</span>
+              <span onclick="event.stopPropagation(); setDefaultBaseMap('dem_custom', '🏔️ 默认 DEM')" class="star-btn cursor-pointer px-1 py-0.5 text-xs transition select-none" title="设为默认">☆</span>
+            </button>
+            <div id="customDemBasemapList" class="flex flex-col gap-0.5"></div>
+            <button onclick="selectBaseMap('esri_topo', '🗺️ 水文地形')" data-basemap-key="esri_topo" class="px-2 py-1 text-left rounded hover:bg-cyan-500/20 text-slate-700 dark:text-slate-200 transition text-[11px] flex items-center justify-between group">
+              <span class="group-hover:text-cyan-500 truncate">🗺️ 水文地形</span>
+              <span onclick="event.stopPropagation(); setDefaultBaseMap('esri_topo', '🗺️ 水文地形')" class="star-btn cursor-pointer px-1 py-0.5 text-xs transition select-none" title="设为默认">☆</span>
+            </button>
+
+            <!-- 3. 土地利用与地表覆被 -->
+            <div class="text-[9px] font-bold text-emerald-600 dark:text-emerald-400 px-1.5 pt-1.5 border-t border-slate-200/60 dark:border-white/10">
+              🌾 地表覆被
+            </div>
+            <button onclick="selectBaseMap('landuse_osm', '🌾 地表覆被')" data-basemap-key="landuse_osm" class="px-2 py-1 text-left rounded hover:bg-cyan-500/20 text-slate-700 dark:text-slate-200 transition text-[11px] flex items-center justify-between group">
+              <span class="group-hover:text-cyan-500 truncate">🌾 地表覆被</span>
+              <span onclick="event.stopPropagation(); setDefaultBaseMap('landuse_osm', '🌾 地表覆被')" class="star-btn cursor-pointer px-1 py-0.5 text-xs transition select-none" title="设为默认">☆</span>
+            </button>
+
+            <!-- 独立注记开关 -->
+            <div class="pt-1.5 border-t border-slate-200/60 dark:border-white/10 px-1">
+              <label class="flex items-center justify-between text-[10px] text-slate-700 dark:text-slate-200 cursor-pointer hover:text-cyan-500 transition">
+                <span class="flex items-center gap-1 font-medium">🏷️ 地名注记</span>
+                <input type="checkbox" id="chkAnnotationOverlay" onchange="toggleAnnotationOverlay(this.checked)" class="rounded text-cyan-600">
+              </label>
+            </div>
+          </div>
+        </div>
+
+
+        <!-- 大类二：图层管理 (Layer Management - 纯粹地理空间矢量要素图层) -->
+        <div class="relative">
+          <button onclick="toggleMapPillMenu('layerMenu')" class="px-2.5 py-0.5 rounded-full hover:bg-slate-200/70 dark:hover:bg-white/10 text-slate-700 dark:text-slate-200 font-semibold flex items-center gap-1.5 transition">
+            <span>🎛️ 图层管理</span>
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+            <svg class="w-3 h-3 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+          </button>
+          
+          <div id="layerMenu" class="hidden absolute bottom-full mb-2 left-0 glass-panel rounded-xl p-2.5 shadow-2xl flex flex-col gap-1.5 w-44 border border-slate-200/80 dark:border-white/10 z-30 max-h-[460px] overflow-y-auto no-scrollbar">
+            
+            <div class="space-y-1 text-[10px]">
+              <label class="flex items-center justify-between cursor-pointer text-slate-700 dark:text-slate-200 hover:text-cyan-500 py-0.5">
+                <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-sky-500"></span>🌊 湖泊水库</span>
+                <input type="checkbox" id="layerLakes" checked onchange="toggleMapLayer('lakes')" class="rounded text-sky-500">
+              </label>
+              <label class="flex items-center justify-between cursor-pointer text-slate-700 dark:text-slate-200 hover:text-cyan-500 py-0.5">
+                <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-amber-400"></span>🏛️ 主要城市</span>
+                <input type="checkbox" id="layerCities" checked onchange="toggleMapLayer('cities')" class="rounded text-amber-500">
+              </label>
+              <label class="flex items-center justify-between cursor-pointer text-slate-700 dark:text-slate-200 hover:text-cyan-500 py-0.5">
+                <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-red-400"></span>🌐 国界线</span>
+                <input type="checkbox" id="layerCountries" checked onchange="toggleMapLayer('countries')" class="rounded text-red-500">
+              </label>
+              <label class="flex items-center justify-between cursor-pointer text-slate-700 dark:text-slate-200 hover:text-cyan-500 py-0.5">
+                <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-blue-500"></span>💧 河流水系</span>
+                <input type="checkbox" id="layerRivers" checked onchange="toggleMapLayer('rivers')" class="rounded text-blue-600">
+              </label>
+              <label class="flex items-center justify-between cursor-pointer text-slate-700 dark:text-slate-200 hover:text-cyan-500 py-0.5">
+                <span class="flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-cyan-400"></span>📡 GRDC 水文站</span>
+                <input type="checkbox" id="layerGrdcStations" checked onchange="toggleMapLayer('grdcStations')" class="rounded text-cyan-500">
+              </label>
+              <label class="flex items-center justify-between cursor-pointer text-slate-700 dark:text-slate-200 hover:text-cyan-500 py-0.5">
+                <span class="flex items-center gap-1.5">
+                  <svg class="w-3 h-3 text-amber-600 dark:text-amber-400 shrink-0" viewBox="0 0 20 20" fill="currentColor"><path d="M2 15L5 6H7V4H9V6H11V4H13V6H15L18 15H2Z"/></svg>
+                  <span>FAO 亚洲水坝</span>
+                </span>
+                <input type="checkbox" id="layerFaoDams" checked onchange="toggleMapLayer('faoDams')" class="rounded text-amber-500">
+              </label>
+              <label class="flex items-center justify-between cursor-pointer text-slate-700 dark:text-slate-200 hover:text-cyan-500 py-0.5">
+                <span class="flex items-center gap-1.5">
+                  <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="10.2" fill="#FFFFFF" stroke="#111827" stroke-width="1.05"/>
+                    <path d="M14.2 4.2L6.8 12.7H11.6L9.8 19.8L17.2 11.2H12.4Z" fill="#2563EB"/>
+                  </svg>
+                  <span>全球水电站 (WRI)</span>
+                </span>
+                <input type="checkbox" id="layerHydropower" checked onchange="toggleMapLayer('hydropower')" class="rounded text-purple-600">
+              </label>
+              <label class="flex items-center justify-between cursor-pointer text-slate-700 dark:text-slate-200 hover:text-cyan-500 py-0.5">
+                <span class="flex items-center gap-1.5">
+                  <span class="w-3 h-2.5 rounded-sm bg-sky-200 border border-sky-400 inline-block shrink-0"></span>
+                  <span>全球山地冰川</span>
+                </span>
+                <input type="checkbox" id="layerGlaciers" checked onchange="toggleMapLayer('glaciers')" class="rounded text-sky-500">
+              </label>
+              <label class="flex items-center justify-between cursor-pointer text-slate-700 dark:text-slate-200 hover:text-cyan-500 py-0.5">
+                <span class="flex items-center gap-1.5">
+                  <svg class="w-3.5 h-3.5 shrink-0" viewBox="0 0 24 24">
+                    <circle cx="12" cy="12" r="10" fill="#FFFFFF" stroke="#EA580C" stroke-width="1.4"/>
+                    <circle cx="12" cy="12" r="4.2" fill="#F59E0B"/>
+                  </svg>
+                  <span>光伏/风电 (WRI)</span>
+                </span>
+                <input type="checkbox" id="layerRenewables" onchange="toggleMapLayer('renewables')" class="rounded text-amber-500">
+              </label>
+              <label class="flex items-center justify-between cursor-pointer text-slate-700 dark:text-slate-200 hover:text-cyan-500 py-0.5">
+                <span class="flex items-center gap-1.5">
+                  <svg class="w-3 h-3 shrink-0" viewBox="0 0 24 24">
+                    <path d="M12 3C12 3 18.5 10.5 18.5 14.5A6.5 6.5 0 0 1 5.5 14.5C5.5 10.5 12 3 12 3Z" fill="#0D9488" stroke="#FFFFFF" stroke-width="1.2"/>
+                  </svg>
+                  <span>淡水质量站 (GLORICH/WQP)</span>
+                </span>
+                <input type="checkbox" id="layerWaterQuality" checked onchange="toggleMapLayer('waterQuality')" class="rounded text-teal-600">
+              </label>
+              <label class="flex items-center justify-between cursor-pointer text-slate-700 dark:text-slate-200 hover:text-cyan-500 py-0.5">
+                <span class="flex items-center gap-1.5">
+                  <span class="w-2.5 h-2.5 rounded-full bg-red-500/20 border border-red-600 inline-flex items-center justify-center shrink-0"><span class="w-1 h-1 rounded-full bg-red-600"></span></span>
+                  <span>M4.5+ 地震 (USGS)</span>
+                </span>
+                <input type="checkbox" id="layerEarthquakes" checked onchange="toggleMapLayer('earthquakes')" class="rounded text-red-600">
+              </label>
+              <label class="flex items-center justify-between cursor-pointer text-slate-700 dark:text-slate-200 hover:text-cyan-500 py-0.5">
+                <span class="flex items-center gap-1.5">
+                  <span class="w-3 h-2.5 rounded-sm bg-amber-100 border border-dashed border-amber-600 inline-block shrink-0"></span>
+                  <span>干盐湖 / 盐沼</span>
+                </span>
+                <input type="checkbox" id="layerPlayas" checked onchange="toggleMapLayer('playas')" class="rounded text-amber-600">
+              </label>
+            </div>
+
+            <!-- 矢量导入入口 -->
+            <div class="border-t border-slate-200/60 dark:border-white/10 pt-1.5">
+              <label class="w-full py-1 px-2 rounded bg-cyan-600/90 hover:bg-cyan-500 text-white text-[10px] font-semibold text-center cursor-pointer transition flex items-center justify-center gap-1">
+                <span>📥 导入 GeoJSON</span>
+                <input type="file" id="riverGeoJsonInput" accept=".geojson,.json" class="hidden" onchange="handleUserRiverUpload(event)">
+              </label>
+            </div>
+          </div>
+        </div>
+
+
+      </div>
+
+      <!-- 动态科学色标与分类图例浮动条 -->
+      <div id="dynamicColormapLegend" class="hidden glass-panel rounded-xl px-2.5 py-1.5 text-[10px] shadow-lg flex flex-col gap-1 w-64 border border-slate-200/80 dark:border-white/10 max-h-[220px] overflow-y-auto no-scrollbar">
+        <div class="flex justify-between items-center text-[9px] gap-1.5">
+          <span class="font-bold text-slate-700 dark:text-slate-200 truncate" id="legendFieldName">数字高程模型 (DEM)</span>
+          <div class="flex items-center gap-1 shrink-0">
+            <span class="font-mono text-cyan-600 dark:text-cyan-400" id="legendUnit">(m)</span>
+            <button type="button" onclick="openActiveRasterSettings()" class="text-slate-400 hover:text-cyan-500 text-[10px] leading-none px-0.5 transition" title="调节网格可视化属性">⚙️</button>
+            <button type="button" onclick="setActiveRaster('none')" class="text-slate-400 hover:text-rose-500 text-[10px] leading-none px-0.5 transition" title="关闭网格叠加">✕</button>
+          </div>
+        </div>
+        <!-- 连续渐变色条 -->
+        <div class="h-1.5 rounded-full w-full shadow-inner" id="legendColorBar" style="background: linear-gradient(to right, rgb(68,1,84), rgb(49,104,142), rgb(53,183,121), rgb(253,231,37));"></div>
+        <div class="flex justify-between text-[8px] font-mono text-slate-500 dark:text-slate-400" id="legendTicks">
+          <span id="legendMin">-28</span>
+          <span id="legendMid">3500</span>
+          <span id="legendMax">7134</span>
+        </div>
+        <div id="legendSource" class="text-[8px] text-slate-400 truncate"></div>
+        <!-- 离散地类列表 (LULC 专用) -->
+        <div id="legendCategoryList" class="hidden grid grid-cols-1 gap-1 pt-0.5"></div>
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- ================= 3. 智能决策简报 Copilot 侧拉抽屉 ================= -->
+  <div id="agentDrawer" class="fixed inset-y-0 right-0 w-80 max-w-[92vw] glass-panel border-l z-50 transform translate-x-full transition-transform duration-300 flex flex-col">
+    <div class="p-3 border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <div class="w-6 h-6 rounded-lg bg-gradient-to-tr from-cyan-600 to-blue-600 flex items-center justify-center text-white font-bold text-xs">AI</div>
+        <div>
+          <h3 class="text-xs font-bold text-slate-800 dark:text-white">AI 决策简报</h3>
+        </div>
+      </div>
+      <button onclick="toggleAgentDrawer()" class="p-1 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-white">✕</button>
+    </div>
+
+    <div class="flex-1 overflow-y-auto p-3 space-y-2.5 text-xs" id="chatContainer">
+      <div class="flex flex-wrap gap-1">
+        <button onclick="sendQuickPrompt('推演极端连旱下跨国断面断流风险与咸海萎缩速率')" class="px-2 py-0.5 rounded-lg bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/20 hover:bg-cyan-500/20 text-left transition text-[11px]">极端连旱</button>
+        <button onclick="sendQuickPrompt('评估中游暗管排盐与滴灌改造对地下水及下游水质的影响')" class="px-2 py-0.5 rounded-lg bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/20 hover:bg-cyan-500/20 text-left transition text-[11px]">节水排盐</button>
+        <button onclick="sendQuickPrompt('生成一份面向多边水外交谈判的《水-能源-生态利益补偿备忘录》')" class="px-2 py-0.5 rounded-lg bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border border-cyan-500/20 hover:bg-cyan-500/20 text-left transition text-[11px]">水外交备忘录</button>
+      </div>
+
+      <div class="p-2.5 rounded-xl bg-slate-100/80 dark:bg-slate-900/70 border border-slate-200/70 dark:border-white/10 text-slate-600 dark:text-slate-300 leading-relaxed text-[11px]">
+        已同步流域径流、地下水、灌区水盐与配额数据。请下达推演指令。
+      </div>
+      <div id="dynamicReplies" class="space-y-2"></div>
+    </div>
+
+    <div class="p-2.5 border-t border-slate-200/80 dark:border-white/10 flex gap-1.5">
+      <input type="text" id="agentInput" placeholder="输入指令..." class="flex-1 bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-xl px-2.5 py-1 text-xs focus:outline-none focus:border-cyan-500" onkeydown="if(event.key==='Enter') executeAgentQuery()">
+      <button onclick="executeAgentQuery()" class="px-2.5 py-1 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold">发送</button>
+    </div>
+  </div>
+
+  <!-- ================= 5. 响应式折叠引擎与高帧率科学绘图脚本 ================= -->
+  <!-- ================= 5. 聚合前端业务控制器 (~35KB Gzip) 与微内核数字地图引擎 ================= -->
+  <script src="/api/ui_bundle.js?v=20261207_v30"></script>
+  <script type="module" src="src/main.js?v=20261207_v30"></script>
+  <!-- ================= 6. 中亚水系属性总表检索抽屉 ================= -->
+  <div id="riverTableDrawer" class="fixed inset-y-0 right-0 w-96 max-w-[92vw] glass-panel z-50 transform translate-x-full transition-transform duration-300 flex flex-col shadow-2xl border-l border-slate-200/80 dark:border-white/10">
+    <div class="p-3 border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-blue-500"></span>
+        <h3 id="riverDrawerTotalTitle" class="text-xs font-bold text-slate-800 dark:text-white">中亚水系属性总表 (5,491条)</h3>
+      </div>
+      <button onclick="toggleRiverTableDrawer()" class="text-slate-400 hover:text-white text-xs p-1">✕</button>
+    </div>
+
+    <!-- 搜索与筛选栏 -->
+    <div class="p-2.5 border-b border-slate-200/60 dark:border-white/[0.06] space-y-2 text-xs">
+      <div class="relative">
+        <input type="text" id="riverSearchInput" placeholder="搜索水系名称 (如: 锡尔河、阿姆河、运河)..." class="w-full px-2.5 py-1.5 pl-7 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-xs text-slate-800 dark:text-white outline-none focus:border-blue-500" oninput="filterRiverTable()">
+        <svg class="w-3.5 h-3.5 absolute left-2 top-2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+      </div>
+      <div class="flex items-center gap-1.5 text-[10px]">
+        <span class="text-slate-400">水系级别:</span>
+        <select id="riverLevelFilter" class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-white/10 outline-none" onchange="filterRiverTable()">
+          <option value="all">全部级别</option>
+          <option value="1">1 级 (特大干流)</option>
+          <option value="2">2 级 (骨干支流)</option>
+          <option value="3">3 级 (次级干流)</option>
+          <option value="4">4 级 (一般支流)</option>
+          <option value="5">5 级 (农田细流)</option>
+        </select>
+        <span class="ml-auto text-[10px] font-mono text-slate-400" id="filteredRiverCount">2,220 条</span>
+      </div>
+    </div>
+
+    <!-- 水系列表滚动区 -->
+    <div class="flex-1 overflow-y-auto p-2 space-y-1.5 text-xs" id="riverListContainer">
+      <!-- 动态插入河流条目 -->
+    </div>
+
+    <!-- 底部导出与刷新 -->
+    <div class="p-2.5 border-t border-slate-200/80 dark:border-white/10 flex items-center justify-between text-xs">
+      <span class="text-[10px] text-slate-400">点击条目在地图中高亮与编辑</span>
+      <button onclick="exportLatestRiversGeoJSON()" class="px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-semibold">📥 导出全部GeoJSON</button>
+    </div>
+  </div>
+
+  <!-- ================= 6.2 中亚重点湖泊水库检索总表抽屉 ================= -->
+  <div id="lakeTableDrawer" class="fixed inset-y-0 right-0 w-96 max-w-[92vw] glass-panel z-50 transform translate-x-full transition-transform duration-300 flex flex-col shadow-2xl border-l border-slate-200/80 dark:border-white/10">
+    <div class="p-3 border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-sky-500"></span>
+        <h3 id="lakeDrawerTotalTitle" class="text-xs font-bold text-slate-800 dark:text-white">中亚湖泊水库总表 (5,699个)</h3>
+      </div>
+      <button onclick="toggleLakeTableDrawer()" class="text-slate-400 hover:text-white text-xs p-1">✕</button>
+    </div>
+
+    <!-- 搜索与筛选栏 -->
+    <div class="p-2.5 border-b border-slate-200/60 dark:border-white/[0.06] space-y-2 text-xs">
+      <div class="relative">
+        <input type="text" id="lakeSearchInput" placeholder="搜索湖泊/水库 (如: 咸海、巴尔喀什、伊塞克湖、水库)..." class="w-full px-2.5 py-1.5 pl-7 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-xs text-slate-800 dark:text-white outline-none focus:border-sky-500" oninput="filterLakeTableList(this.value)">
+        <svg class="w-3.5 h-3.5 absolute left-2 top-2 text-slate-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+      </div>
+      <div class="flex items-center justify-between text-[10px] text-slate-400">
+        <span>匹配结果: <span id="filteredLakeCount" class="font-bold text-sky-500 font-mono">0 个</span></span>
+        <span class="text-[9px] text-slate-400">点击列表项一键定位与编辑</span>
+      </div>
+    </div>
+
+    <!-- 湖泊列表滚动区 -->
+    <div class="flex-1 overflow-y-auto p-2 space-y-1.5 text-xs no-scrollbar" id="lakeTableListContainer">
+    </div>
+
+    <!-- 底部状态 -->
+    <div class="p-2.5 border-t border-slate-200/80 dark:border-white/10 flex items-center justify-between text-xs">
+      <span class="text-[10px] text-slate-400">点击任意水体即时平滑飞跃并编辑</span>
+      <button onclick="saveLakeChangesUI()" class="px-2.5 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white text-[10px] font-semibold">💾 保存全部湖库修改</button>
+    </div>
+  </div>
+
+  <!-- ================= 6.2.3 独立悬浮式湖泊水库属性与编辑面板 (点击湖泊即现，换湖实时刷新，点击关闭即隐) ================= -->
+  <div id="cardLakeEditor" class="hidden fixed top-14 right-3 w-[388px] max-w-[92vw] max-h-[calc(100vh-4.5rem)] glass-panel rounded-2xl border border-sky-500/35 shadow-2xl z-40 flex flex-col overflow-hidden transition-[width] duration-200">
+    <!-- 可拖拽头部 -->
+    <div id="lakePanelDragHandle" class="px-3.5 py-2.5 bg-gradient-to-r from-sky-500/15 via-cyan-500/10 to-blue-500/10 dark:from-sky-900/40 dark:to-blue-900/25 border-b border-slate-200/80 dark:border-sky-500/25 space-y-1 cursor-move select-none shrink-0" title="按住此处可自由拖动面板位置，双击复位">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="w-2 h-2 rounded-full bg-sky-500 shadow-[0_0_6px_rgba(14,165,233,0.8)] shrink-0"></span>
+          <span class="text-[11px] font-bold text-slate-700 dark:text-slate-200 shrink-0">湖泊水库信息</span>
+          <span id="lakeEditBadge" class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-sky-500/15 text-sky-700 dark:text-sky-300 border border-sky-500/30 shrink-0">天然湖泊</span>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" id="btnLakeWideToggle" onclick="toggleLakePanelWide()" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-white/10 text-slate-600 dark:text-slate-300 hover:text-sky-600 dark:hover:text-sky-300 transition" title="加宽/还原面板">加宽</button>
+          <button type="button" onclick="toggleLakeTableDrawer()" class="text-[10px] px-1.5 py-0.5 rounded text-sky-700 dark:text-sky-400 hover:bg-sky-500/15 transition" title="打开中亚湖泊水库总表">📋 湖库</button>
+          <button type="button" onclick="clearLakeSelection()" id="lakeClearBtn" class="w-5 h-5 rounded-md flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-rose-500/15 hover:text-rose-500 text-xs font-bold transition" title="关闭面板 (Esc)">✕</button>
+        </div>
+      </div>
+      <div id="lakePanelTitleName" class="font-bold text-xs text-slate-900 dark:text-sky-100 leading-snug break-words select-text">未选中湖泊</div>
+    </div>
+
+    <div class="p-3 space-y-2.5 text-xs overflow-y-auto no-scrollbar flex-1">
+      <!-- 🛰️ NASA GSFC G-REALM 卫星测高湖泊水位与水域面积实测模块 (仅当该湖泊命中 NASA 监测时自动显现) -->
+      <div id="nasaLakeSection" class="hidden space-y-2 pb-2.5 border-b border-slate-200/80 dark:border-white/10">
+        <!-- 核心卫星监测指标卡 -->
+        <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+          <div class="p-1.5 rounded-lg bg-sky-50/90 dark:bg-sky-900/25 border border-sky-200/80 dark:border-sky-500/25">
+            <div class="text-[9px] text-slate-500 dark:text-slate-400">NASA 卫星实测水位</div>
+            <div id="nasaLakeLatestLevel" class="font-mono font-bold text-sky-700 dark:text-sky-300 mt-0.5">--</div>
+          </div>
+          <div class="p-1.5 rounded-lg bg-sky-50/90 dark:bg-sky-900/25 border border-sky-200/80 dark:border-sky-500/25">
+            <div class="text-[9px] text-slate-500 dark:text-slate-400">水位年代际趋势 / 跨度</div>
+            <div id="nasaLakeLevelTrend" class="font-mono font-bold text-amber-600 dark:text-amber-400 mt-0.5">--</div>
+          </div>
+        </div>
+
+        <!-- 图 1：NASA 卫星雷达测高水位变化过程线 (原生矢量 SVG · 宋体+Times New Roman · 悬停读数) -->
+        <div id="nasaLakeLevelCard" class="hidden rounded-lg bg-white/95 dark:bg-slate-900/50 border border-slate-200 dark:border-white/10 p-2 space-y-1.5 shadow-sm">
+          <div class="flex items-center justify-between gap-1">
+            <span id="nasaLakeLevelTitle" class="text-[10px] font-bold text-slate-800 dark:text-slate-200 truncate">🛰️ NASA 卫星实测水位过程线 (m)</span>
+            <div class="flex items-center gap-1 shrink-0">
+              <button type="button" id="btnNasaLevelAnnual" onclick="switchNasaLakeChartMode('annual')" class="px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-600 text-white transition">年均</button>
+              <button type="button" id="btnNasaLevelMonthly" onclick="switchNasaLakeChartMode('monthly')" class="px-1.5 py-0.5 rounded text-[10px] bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-300 hover:bg-sky-500/20 transition">月度</button>
+              <button type="button" onclick="exportNasaLakeSvg('level')" class="px-1.5 py-0.5 rounded text-[9px] font-mono bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 hover:bg-emerald-500/20 hover:text-emerald-700 transition" title="下载出版级矢量图 (SVG)">SVG</button>
+            </div>
+          </div>
+          <div id="nasaLakeLevelChart" class="relative w-full h-36 select-none"></div>
+          <div class="flex items-center justify-between text-[10px] text-slate-600 dark:text-slate-400 pt-1 border-t border-slate-200 dark:border-white/5">
+            <span id="nasaLakeSatBadge" class="truncate">NASA G-REALM</span>
+            <span id="nasaLakeMaxMin" class="font-mono text-sky-700 dark:text-sky-400 font-semibold shrink-0">--</span>
+          </div>
+        </div>
+
+        <!-- 图 2：NASA 湖泊水域面积动态变化过程线 (原生矢量 SVG) -->
+        <div id="nasaLakeExtentCard" class="hidden rounded-lg bg-white/95 dark:bg-slate-900/50 border border-slate-200 dark:border-white/10 p-2 space-y-1 shadow-sm">
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-[10px] font-bold text-slate-800 dark:text-slate-200 truncate">🛰️ NASA 实测水域面积变化 (km²)</span>
+            <button type="button" onclick="exportNasaLakeSvg('extent')" class="px-1.5 py-0.5 rounded text-[9px] font-mono bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 hover:bg-emerald-500/20 hover:text-emerald-700 transition shrink-0" title="下载出版级矢量图 (SVG)">SVG</button>
+          </div>
+          <div id="nasaLakeExtentChart" class="relative w-full h-32 select-none"></div>
+        </div>
+
+        <!-- NASA 数据溯源与一键导出 CSV -->
+        <div class="flex items-center justify-between gap-1.5 text-[10px]">
+          <a id="nasaLakeSourceLink" href="https://earth.gsfc.nasa.gov/gwm/lake/Index" target="_blank" rel="noopener" class="text-sky-600 dark:text-sky-400 hover:underline truncate">NASA GSFC G-REALM 官网溯源 ↗</a>
+          <button type="button" onclick="exportCurrentNasaLakeData()" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold shrink-0 transition shadow-sm" title="导出当前湖泊 NASA 卫星实测水位与面积数据 (CSV)">📥 导出水位数据</button>
+        </div>
+      </div>
+
+      <!-- 选中湖泊时的完整属性编辑表单 -->
+      <div id="lakeActiveForm" class="space-y-2.5">
+        <!-- 名称与水体类型 -->
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-[10px] text-slate-400 mb-0.5 font-semibold">名称</label>
+            <input type="text" id="editLakeName" class="w-full px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-800 dark:text-white focus:border-sky-500 outline-none" oninput="liveUpdateLake('name', this.value)">
+            <input type="hidden" id="editLakeId">
+          </div>
+          <div>
+            <label class="block text-[10px] text-slate-400 mb-0.5 font-semibold">水体类型</label>
+            <select id="editLakeType" class="w-full px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-xs text-slate-800 dark:text-slate-200 focus:border-sky-500 outline-none" onchange="liveUpdateLake('type', this.value)">
+              <option value="Lake">天然淡水湖</option>
+              <option value="Saline Lake">咸水内陆湖</option>
+              <option value="Reservoir">人工水库 / 枢纽</option>
+              <option value="Wetland">湿地 / 沼泽水泊</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- 水域面积与注记显隐 -->
+        <div class="grid grid-cols-2 gap-2 items-end">
+          <div>
+            <label class="block text-[10px] text-slate-400 mb-0.5 font-semibold">水域面积</label>
+            <input type="text" id="editLakeArea" disabled class="w-full px-2 py-1 rounded bg-slate-200/50 dark:bg-slate-800/40 border border-slate-200/50 dark:border-white/5 text-[11px] font-mono text-sky-600 dark:text-sky-400 font-bold">
+          </div>
+          <div class="pb-1">
+            <label class="flex items-center gap-1.5 cursor-pointer text-slate-700 dark:text-slate-300 text-[11px]">
+              <input type="checkbox" id="editLakeShowLabel" checked onchange="liveUpdateLake('show_label', this.checked)" class="rounded text-sky-500">
+              <span>地图显示注记</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 水体填充色与透明度 -->
+        <div class="space-y-1 pt-1.5 border-t border-slate-200/60 dark:border-white/[0.06]">
+          <div class="flex justify-between items-center text-[10px] text-slate-400 font-semibold">
+            <span>水体填充与透明度</span>
+            <span id="lakeOpacityVal" class="font-mono text-sky-600 dark:text-sky-400">45%</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button type="button" onclick="setLakePresetFill('#2B83BA')" class="w-4 h-4 rounded-full bg-[#2B83BA] border border-white/20 hover:scale-110 transition shadow-sm shrink-0" title="深水蓝"></button>
+            <button type="button" onclick="setLakePresetFill('#0284C7')" class="w-4 h-4 rounded-full bg-[#0284C7] border border-white/20 hover:scale-110 transition shadow-sm shrink-0" title="碧湖青"></button>
+            <button type="button" onclick="setLakePresetFill('#10B981')" class="w-4 h-4 rounded-full bg-[#10B981] border border-white/20 hover:scale-110 transition shadow-sm shrink-0" title="翠水绿"></button>
+            <button type="button" onclick="setLakePresetFill('#1E40AF')" class="w-4 h-4 rounded-full bg-[#1E40AF] border border-white/20 hover:scale-110 transition shadow-sm shrink-0" title="暗青洋蓝"></button>
+            <button type="button" onclick="setLakePresetFill('#06B6D4')" class="w-4 h-4 rounded-full bg-[#06B6D4] border border-white/20 hover:scale-110 transition shadow-sm shrink-0" title="高原咸湖"></button>
+            <button type="button" onclick="setLakePresetFill('#D97706')" class="w-4 h-4 rounded-full bg-[#D97706] border border-white/20 hover:scale-110 transition shadow-sm shrink-0" title="琥珀湖沼"></button>
+            <input type="color" id="editLakeFillColor" class="w-5 h-5 rounded cursor-pointer border-0 bg-transparent shrink-0" oninput="liveUpdateLakeFill(this.value, null)">
+            <input type="range" id="editLakeFillOpacity" min="0.1" max="0.95" step="0.05" value="0.45" class="flex-1 accent-sky-500 cursor-pointer" oninput="liveUpdateLakeFill(null, parseFloat(this.value))">
+          </div>
+        </div>
+
+        <!-- 水岸线颜色与粗细 -->
+        <div class="space-y-1 pt-1.5 border-t border-slate-200/60 dark:border-white/[0.06]">
+          <div class="flex justify-between items-center text-[10px] text-slate-400 font-semibold">
+            <span>水岸线轮廓</span>
+            <span id="lakeStrokeWidthVal" class="font-mono text-sky-600 dark:text-sky-400">1.4 px</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <input type="color" id="editLakeStrokeColor" class="w-5 h-5 rounded cursor-pointer border-0 bg-transparent shrink-0" oninput="liveUpdateLakeStroke(this.value, null)">
+            <input type="range" id="editLakeStrokeWidth" min="0.4" max="6.0" step="0.2" value="1.4" class="flex-1 accent-sky-500 cursor-pointer" oninput="liveUpdateLakeStroke(null, parseFloat(this.value))">
+            <div id="previewLakeStroke" class="w-8 rounded transition-all shrink-0 border border-black/10 dark:border-white/10" style="height: 2px; background-color: #38BDF8;"></div>
+          </div>
+        </div>
+
+        <!-- 底部操作按键行 -->
+        <div class="flex items-center justify-between gap-1.5 pt-2 border-t border-slate-200/60 dark:border-white/[0.06]">
+          <div class="flex items-center gap-1">
+            <button type="button" onclick="centerOnCurrentLake()" class="px-2 py-1 rounded bg-slate-100 dark:bg-white/10 hover:bg-sky-500/20 text-slate-600 dark:text-slate-300 hover:text-sky-500 text-[10px] font-medium transition flex items-center gap-0.5">
+              <span>🎯 居中</span>
+            </button>
+            <button type="button" onclick="resetCurrentLakeStyle()" class="px-2 py-1 rounded bg-slate-100 dark:bg-white/10 hover:bg-slate-200 text-slate-500 text-[10px] font-medium transition">
+              <span>↩️ 重置</span>
+            </button>
+          </div>
+          <button type="button" id="btnSaveLakeEdits" onclick="saveLakeChangesUI()" class="px-3 py-1 rounded bg-sky-600 hover:bg-sky-500 text-white font-semibold text-[10px] shadow transition flex items-center gap-1">
+            <span>💾 保存修改</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 6.2.4 独立悬浮式河流属性与节点编辑面板 (点击河流即现，换河实时刷新，点击关闭即隐) ================= -->
+  <div id="riverInspectorPanel" class="hidden fixed top-14 right-3 w-[388px] max-w-[92vw] max-h-[calc(100vh-4.5rem)] glass-panel rounded-2xl border border-blue-500/35 shadow-2xl z-40 flex flex-col overflow-hidden transition-[width] duration-200">
+    <!-- 可拖拽头部 -->
+    <div id="riverPanelDragHandle" class="px-3.5 py-2.5 bg-gradient-to-r from-blue-500/15 via-sky-500/10 to-indigo-500/10 dark:from-blue-900/40 dark:to-indigo-900/25 border-b border-slate-200/80 dark:border-blue-500/25 space-y-1 cursor-move select-none shrink-0" title="按住此处可自由拖动面板位置，双击复位">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="w-2 h-2 rounded-full bg-blue-500 shadow-[0_0_6px_rgba(59,130,246,0.8)] shrink-0"></span>
+          <span class="text-[11px] font-bold text-slate-700 dark:text-slate-200 shrink-0">河流属性与编辑</span>
+          <span id="riverPanelIdBadge" class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-blue-500/15 text-blue-700 dark:text-blue-300 border border-blue-500/30 shrink-0">--</span>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" id="btnRiverWideToggle" onclick="toggleRiverPanelWide()" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-white/10 text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-300 transition" title="加宽/还原面板">加宽</button>
+          <button type="button" onclick="toggleRiverTableDrawer()" class="text-[10px] px-1.5 py-0.5 rounded text-blue-700 dark:text-blue-400 hover:bg-blue-500/15 transition" title="打开中亚水系总表">📋 河网</button>
+          <button type="button" onclick="clearRiverSelection()" class="w-5 h-5 rounded-md flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-rose-500/15 hover:text-rose-500 text-xs font-bold transition" title="关闭面板 (Esc)">✕</button>
+        </div>
+      </div>
+      <div id="riverPanelTitleName" class="font-bold text-xs text-slate-900 dark:text-blue-100 leading-snug break-words select-text">未选中河流</div>
+    </div>
+
+    <div id="riverActiveForm" class="p-3 space-y-2.5 text-xs overflow-y-auto no-scrollbar flex-1">
+      <!-- 🌊 ECMWF GloFAS v4 (5km) 河段历史径流再分析 (1984–2026) 与未来90天洪旱预报模块 -->
+      <div id="glofasRiverSection" class="space-y-2 pb-2.5 border-b border-slate-200/80 dark:border-white/10">
+        <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+          <div class="p-1.5 rounded-lg bg-blue-50/90 dark:bg-blue-900/25 border border-blue-200/80 dark:border-blue-500/25">
+            <div class="text-[9px] text-slate-500 dark:text-slate-400">GloFAS 多年均流 / 年径流</div>
+            <div id="glofasMeanQ" class="font-mono font-bold text-blue-700 dark:text-blue-300 mt-0.5">加载中...</div>
+          </div>
+          <div class="p-1.5 rounded-lg bg-blue-50/90 dark:bg-blue-900/25 border border-blue-200/80 dark:border-blue-500/25">
+            <div class="text-[9px] text-slate-500 dark:text-slate-400">径流年代际趋势 (1984–2026)</div>
+            <div id="glofasTrendBadge" class="font-mono font-bold text-amber-600 dark:text-amber-400 mt-0.5">--</div>
+          </div>
+        </div>
+
+        <!-- 📍 断面空间定位与主槽吸附位置卡片 -->
+        <div id="glofasLocationBox" class="px-2 py-1.5 rounded-lg bg-slate-100/90 dark:bg-slate-800/70 border border-slate-200/80 dark:border-white/10 text-[10px] space-y-0.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-slate-500 dark:text-slate-400">📍 点击断面: <span id="glofasClickCoordTxt" class="font-mono font-semibold text-slate-700 dark:text-slate-200">--</span></span>
+            <span id="glofasSnapDistBadge" class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 font-semibold">吸附 0km</span>
+          </div>
+          <div class="text-slate-500 dark:text-slate-400">🎯 主槽像元: <span id="glofasSnapCoordTxt" class="font-mono font-bold text-cyan-700 dark:text-cyan-300">--</span></div>
+        </div>
+
+        <!-- ✨ GRDC 实测约束分月偏差校正控制与用户自选参考站选择器 -->
+        <div id="glofasBiasBar" class="hidden p-2 rounded-lg bg-emerald-50/90 dark:bg-emerald-900/20 border border-emerald-300/60 dark:border-emerald-500/30 space-y-1.5 text-[10px]">
+          <div class="flex items-center justify-between gap-1.5">
+            <label class="flex items-center gap-1.5 cursor-pointer select-none font-bold text-emerald-800 dark:text-emerald-300">
+              <input type="checkbox" id="chkGlofasBiasCorr" checked onchange="toggleGlofasBiasCorrection(this.checked)" class="w-3.5 h-3.5 rounded accent-emerald-600 cursor-pointer">
+              <span>✨ 实测站偏差校正 (≤80km)</span>
+            </label>
+            <span id="glofasRefStationBadge" class="text-[9px] font-mono text-emerald-700 dark:text-emerald-300 truncate max-w-[155px]">--</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span class="text-slate-500 dark:text-slate-400 shrink-0">参考站点:</span>
+            <select id="glofasRefStationSelect" onchange="onGlofasRefStationChange(this.value)" class="flex-1 min-w-0 px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-emerald-300/70 dark:border-emerald-500/30 text-[10px] font-medium text-slate-800 dark:text-slate-100 outline-none focus:border-emerald-500">
+              <option value="auto">自动最近同量级站 (≤80km)</option>
+            </select>
+          </div>
+          <div id="glofasMetricsLine" class="font-mono text-[9.5px] text-slate-600 dark:text-slate-300 leading-snug">--</div>
+        </div>
+
+        <!-- 单位与视图模式一键切换 -->
+        <div class="flex items-center justify-between gap-1 px-2 py-1 rounded-lg bg-slate-100/85 dark:bg-slate-800/70 border border-slate-200/70 dark:border-white/5 text-[10px]">
+          <div class="flex items-center gap-1">
+            <button type="button" id="btnGlofasUnitFlow" onclick="switchGlofasUnit('flow')" class="px-1.5 py-0.5 rounded font-bold bg-blue-600 text-white transition">流量 (m³/s)</button>
+            <button type="button" id="btnGlofasUnitVol" onclick="switchGlofasUnit('volume')" class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-300 hover:bg-blue-500/20 transition">径流量 (亿m³)</button>
+          </div>
+          <div class="flex items-center gap-1">
+            <button type="button" id="btnGlofasModeAnnual" onclick="switchGlofasMode('annual')" class="px-1.5 py-0.5 rounded font-bold bg-blue-600 text-white transition">年均</button>
+            <button type="button" id="btnGlofasModeMonthly" onclick="switchGlofasMode('monthly')" class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-300 hover:bg-blue-500/20 transition">月度</button>
+            <button type="button" id="btnGlofasModeForecast" onclick="switchGlofasMode('forecast')" class="px-1.5 py-0.5 rounded bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-300 hover:bg-blue-500/20 transition">90天预报</button>
+          </div>
+        </div>
+
+        <!-- 原生矢量 SVG 径流过程线 -->
+        <div class="rounded-lg bg-white/95 dark:bg-slate-900/50 border border-slate-200 dark:border-white/10 p-2 space-y-1.5 shadow-sm">
+          <div class="flex items-center justify-between gap-1">
+            <span id="glofasChartTitle" class="text-[10px] font-bold text-slate-800 dark:text-slate-200 truncate">🌊 ECMWF GloFAS v4 河段径流过程线 (m³/s)</span>
+            <button type="button" onclick="exportGlofasSvg()" class="px-1.5 py-0.5 rounded text-[9px] font-mono bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 hover:bg-emerald-500/20 hover:text-emerald-700 transition shrink-0" title="下载出版级矢量图 (SVG)">SVG</button>
+          </div>
+          <div id="glofasRiverChart" class="relative w-full h-36 select-none"></div>
+          <div class="flex items-center justify-between text-[10px] text-slate-600 dark:text-slate-400 pt-1 border-t border-slate-200 dark:border-white/5">
+            <span id="glofasGridInfo" class="truncate">ECMWF GloFAS v4 (5km)</span>
+            <span id="glofasMaxMin" class="font-mono text-blue-700 dark:text-sky-400 font-semibold shrink-0">--</span>
+          </div>
+        </div>
+
+        <!-- 溯源与 CSV 导出 -->
+        <div class="flex items-center justify-between gap-1.5 text-[10px]">
+          <span class="text-slate-500 dark:text-slate-400 truncate">欧盟哥白尼 ECMWF GloFAS v4 河网再分析</span>
+          <button type="button" onclick="exportCurrentGlofasData()" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold shrink-0 transition shadow-sm" title="导出当前河段 GloFAS v4 历史径流与未来预报数据 (CSV)">📥 导出径流数据</button>
+        </div>
+      </div>
+
+              <!-- 📐 节点编辑面板 -->
+              <div id="riverNodeToolBox" class="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25 space-y-2">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                    <span>📐 节点编辑</span>
+                    <span id="nodeTotalCountBadge" class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-emerald-500/20 text-emerald-500 font-bold">0</span>
+                  </span>
+                  <div class="flex items-center gap-1.5">
+                    <span id="nodeSubCountDetail" class="hidden text-[9px] text-slate-400 font-sans"></span>
+                    <button type="button" id="btnToggleNodeEditing" onclick="toggleRiverNodeEditingUI()" class="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] shadow-sm transition flex items-center gap-1">
+                      <span>✏️ 编辑曲线节点</span>
+                    </button>
+                  </div>
+                </div>
+                <div id="nodeEditingCollapsedTip" class="text-[10px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  当前仅高亮曲线与编辑属性；点击 <span class="text-emerald-500 font-semibold">「编辑曲线节点」</span> 后显示节点圆圈。
+                </div>
+                <div id="riverNodeToolBody" class="hidden space-y-2 pt-1.5 border-t border-emerald-500/20">
+
+                <!-- ✂️ 双击微线段选中状态提示浮卡 -->
+                <div id="segmentSelectionBox" class="hidden p-2 rounded-lg bg-rose-500/15 border border-rose-500/40 text-[11px] space-y-1.5">
+                  <div class="flex items-center justify-between">
+                    <span class="font-bold text-rose-500 flex items-center gap-1">
+                      <span>✂️ 选中线段</span>
+                      <span id="selectedSegmentLabel" class="font-mono text-[10px] bg-rose-500/20 px-1 rounded">#1 - #2</span>
+                    </span>
+                    <button type="button" onclick="cancelSelectedSegmentUI()" class="text-slate-400 hover:text-slate-200 text-[10px]">✕ 取消</button>
+                  </div>
+                  <button type="button" onclick="deleteSelectedSegmentUI()" class="w-full py-1 px-2 rounded-md bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow transition flex items-center justify-center gap-1">
+                    <span>✂️ 删除该线段</span>
+                  </button>
+                </div>
+
+                <!-- 批量框选与删除操作行 -->
+                <div class="grid grid-cols-2 gap-1.5">
+                  <button type="button" id="btnToggleBoxSelectMode" onclick="toggleBoxSelectModeUI()" class="px-2 py-1.5 rounded-lg bg-slate-200/80 dark:bg-white/10 hover:bg-emerald-500/20 text-slate-700 dark:text-slate-200 text-[11px] font-semibold transition flex items-center justify-center gap-1">
+                    <span id="boxSelectBtnIcon">⬚</span>
+                    <span id="boxSelectBtnTxt">框选节点</span>
+                  </button>
+                  <button type="button" id="btnBatchDeleteNodes" onclick="batchDeleteSelectedNodesUI()" disabled class="px-2 py-1.5 rounded-lg bg-slate-300 dark:bg-slate-700/50 text-slate-400 text-[11px] font-semibold transition flex items-center justify-center gap-1 cursor-not-allowed">
+                    <span>🗑️ 删除 (<span id="batchDeleteCountTxt">0</span>)</span>
+                  </button>
+                </div>
+
+                <!-- 🔗 复合多分段河流顺向缝合按钮 -->
+                <div id="multiLineMergeNotice" class="hidden p-2 rounded-lg bg-amber-500/15 border border-amber-500/35 space-y-1.5">
+                  <div class="flex items-center justify-between text-[11px]">
+                    <span class="font-bold text-amber-500 flex items-center gap-1">
+                      <span>🔗 多分段水系</span>
+                      <span id="multiLineSegCountBadge" class="font-mono text-[10px] bg-amber-500/20 px-1 rounded">2 段</span>
+                    </span>
+                  </div>
+                  <button type="button" onclick="flattenRiverUI()" class="w-full py-1 px-2 rounded-md bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs shadow transition flex items-center justify-center gap-1">
+                    <span>⚡️ 缝合为单线</span>
+                  </button>
+                </div>
+
+                <!-- 端点延伸快捷按键行 -->
+                <div class="grid grid-cols-2 gap-1.5">
+                  <button type="button" onclick="startExtendFromEndpoint('start')" class="px-2 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-[11px] shadow-sm flex items-center justify-center gap-1 transition">
+                    <span>🟢 源头延伸</span>
+                  </button>
+                  <button type="button" onclick="startExtendFromEndpoint('end')" class="px-2 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-500 text-white font-semibold text-[11px] shadow-sm flex items-center justify-center gap-1 transition">
+                    <span>🔴 汇口延伸</span>
+                  </button>
+                </div>
+
+                <!-- 〰️ 曲线平滑与均匀分布工具 -->
+                <div class="pt-1.5 pb-0.5 border-t border-emerald-500/20 space-y-1.5">
+                  <div class="flex items-center justify-between text-[11px]">
+                    <span class="font-bold text-emerald-700 dark:text-emerald-300 flex items-center gap-1">
+                      <span>〰️ 曲线平滑 (均匀节点)</span>
+                    </span>
+                    <button type="button" id="btnSmoothRiverUndo" onclick="undoRiverSmoothUI()" class="hidden text-[10px] text-amber-500 hover:text-amber-400 font-semibold flex items-center gap-0.5">
+                      <span>↩ 撤销平滑</span>
+                    </button>
+                  </div>
+                  <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="smoothRiverGeometryUI('keep')" class="flex-1 py-1.5 px-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-[11px] shadow-sm flex items-center justify-center gap-1 transition active:scale-95" title="保持总节点数，将分布从不均拉至严格等距">
+                      <span>✨ 均匀平滑节点</span>
+                    </button>
+                    <button type="button" onclick="toggleSmoothOptionsUI()" class="px-2 py-1.5 rounded-lg bg-slate-200/80 dark:bg-white/10 hover:bg-emerald-500/20 text-slate-700 dark:text-slate-200 text-[11px] font-semibold transition" title="高级平滑与重采样参数">
+                      <span id="arrowSmoothOptions">⚙️ 参数 ▾</span>
+                    </button>
+                  </div>
+
+                  <!-- 高级平滑参数抽屉 -->
+                  <div id="smoothOptionsPanel" class="hidden p-2 rounded-lg bg-slate-100/80 dark:bg-slate-900/60 border border-emerald-500/20 space-y-1.5 text-[10px]">
+                    <div class="grid grid-cols-2 gap-1.5">
+                      <div>
+                        <div class="text-slate-400 mb-0.5">平滑强度</div>
+                        <select id="selSmoothLevel" class="w-full px-1.5 py-1 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-slate-800 dark:text-white outline-none">
+                          <option value="1">轻微 (保形优先)</option>
+                          <option value="2" selected>标准 (自然平滑)</option>
+                          <option value="3">深度 (航道级顺滑)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <div class="text-slate-400 mb-0.5">节点重采样密度</div>
+                        <select id="selSmoothMode" onchange="onSmoothModeChanged(this.value)" class="w-full px-1.5 py-1 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-slate-800 dark:text-white outline-none">
+                          <option value="keep" selected>等数等距 (原点数)</option>
+                          <option value="auto">智能自适应密度</option>
+                          <option value="sparse">稀疏精简 (1/2点数)</option>
+                          <option value="dense">高精细密 (1.5倍点)</option>
+                          <option value="spacing">自定义等步长</option>
+                        </select>
+                      </div>
+                    </div>
+
+                    <!-- 自定义步长输入行 -->
+                    <div id="rowCustomSmoothSpacing" class="hidden flex items-center justify-between gap-1 pt-1 border-t border-slate-200/60 dark:border-white/10">
+                      <span class="text-slate-400">固定等间距:</span>
+                      <div class="flex items-center gap-1">
+                        <input type="number" step="0.1" min="0.1" max="50" id="inputCustomSmoothSpacing" value="1.0" class="w-16 px-1.5 py-0.5 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-white/10 font-mono text-center font-bold text-emerald-600 dark:text-emerald-400 outline-none">
+                        <span class="text-slate-400 font-mono">km/点</span>
+                      </div>
+                    </div>
+
+                    <div class="pt-1 flex justify-end">
+                      <button type="button" onclick="executeAdvancedSmoothUI()" class="w-full py-1 rounded bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-[10px] shadow-sm transition">
+                        执行指定参数平滑
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 节点坐标明细折叠区 -->
+                <div class="pt-0.5">
+                  <div class="flex items-center justify-between text-[10px] text-slate-400">
+                    <span>节点坐标 (<span id="nodePointsListCount">0</span>)</span>
+                    <button type="button" onclick="toggleNodeListDisplay()" class="text-emerald-600 dark:text-emerald-400 hover:underline" id="btnToggleNodeList">展开</button>
+                  </div>
+                  <div id="riverNodesCoordinateList" class="hidden space-y-1 max-h-36 overflow-y-auto pr-0.5 no-scrollbar text-[10px] font-mono mt-1">
+                  </div>
+                </div>
+                </div>
+              </div>
+
+              <!-- ✂️ 打断修剪控制面板 -->
+              <div id="riverSplitToolBox" class="p-2.5 rounded-xl bg-blue-500/10 border border-blue-500/25 space-y-2">
+                <div class="flex items-center justify-between">
+                  <span class="text-xs font-bold text-blue-600 dark:text-blue-400 flex items-center gap-1">
+                    <span>✂️ 打断修剪</span>
+                    <span id="splitSegCountBadge" class="text-[9px] font-mono px-1.5 py-0.2 rounded bg-blue-500/20 text-blue-500 font-bold">1 段</span>
+                  </span>
+                </div>
+
+                <!-- 打断操作按键行 -->
+                <div class="grid grid-cols-2 gap-1.5">
+                  <button type="button" id="btnToggleSplitMode" onclick="toggleRiverSplitMode()" class="px-2 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white font-semibold text-[11px] shadow-sm flex items-center justify-center gap-1 transition">
+                    <span id="splitModeBtnIcon">✂️</span>
+                    <span id="splitModeBtnTxt">添加间断点</span>
+                  </button>
+                  <button type="button" onclick="splitRiverAtHalfRatio()" class="px-2 py-1.5 rounded-lg bg-slate-200/80 dark:bg-white/10 hover:bg-blue-500/20 text-slate-700 dark:text-slate-200 text-[11px] font-medium transition flex items-center justify-center gap-1">
+                    <span>⚡️ 中点打断</span>
+                  </button>
+                </div>
+
+                <!-- 打断状态子段列表 -->
+                <div id="splitSegmentsContainer" class="space-y-1 pt-0.5">
+                  <div class="text-[10px] text-slate-400 flex justify-between items-center px-0.5">
+                    <span>子段列表</span>
+                    <span id="splitStatusTip" class="text-[9px] text-slate-400">单线</span>
+                  </div>
+                  <div id="splitSegmentsList" class="space-y-1 max-h-36 overflow-y-auto pr-0.5 no-scrollbar">
+                  </div>
+                </div>
+
+                <!-- 修剪确认与放弃按键 -->
+                <div id="splitActionFooter" class="hidden flex items-center justify-between gap-2 pt-1 border-t border-blue-500/20">
+                  <button type="button" onclick="cancelRiverSplit()" class="px-2 py-1 rounded text-[10px] text-slate-500 hover:text-slate-700 dark:hover:text-slate-200">↩️ 取消</button>
+                  <button type="button" onclick="commitRiverSplit()" class="flex-1 py-1 px-2.5 rounded-lg bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 text-white font-bold text-xs shadow-sm transition flex items-center justify-center gap-1">
+                    <span>💾 保存</span>
+                  </button>
+                </div>
+              </div>
+              
+              <!-- 👁️ 图面显隐可见性设置 -->
+              <div class="flex items-center justify-between p-2 rounded-lg bg-slate-100/80 dark:bg-slate-800/60 border border-slate-200/70 dark:border-white/10 text-xs">
+                <label class="flex items-center gap-2 cursor-pointer select-none">
+                  <input type="checkbox" id="editRiverVisible" checked class="w-3.5 h-3.5 rounded text-blue-600 focus:ring-0 accent-blue-600 cursor-pointer" onchange="liveUpdateRiverVisibility(this.checked)">
+                  <span class="font-bold text-slate-800 dark:text-slate-100 text-[11px]">图面可见性</span>
+                </label>
+                <span id="riverVisibleBadge" class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 font-semibold">图面可见</span>
+              </div>
+
+              <!-- 基础信息行: 名称与编号 -->
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[10px] text-slate-400 mb-0.5 font-semibold">名称</label>
+                  <input type="text" id="editRiverName" class="w-full px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-xs font-bold text-slate-800 dark:text-white focus:border-blue-500 outline-none" oninput="liveUpdateRiver('name', this.value)">
+                </div>
+                <div>
+                  <label class="block text-[10px] text-slate-400 mb-0.5 font-semibold">编号</label>
+                  <input type="text" id="editRiverId" disabled class="w-full px-2 py-1 rounded bg-slate-200/50 dark:bg-slate-800/40 border border-slate-200/50 dark:border-white/5 text-[11px] font-mono text-slate-400">
+                </div>
+              </div>
+
+              <!-- 级别与线宽 -->
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="block text-[10px] text-slate-400 mb-0.5 font-semibold">级别</label>
+                  <select id="editRiverOrder" class="w-full px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-xs text-slate-800 dark:text-slate-200 focus:border-blue-500 outline-none" onchange="liveUpdateRiver('order', parseInt(this.value))">
+                    <option value="1">1级 干流</option>
+                    <option value="2">2级 骨干支流</option>
+                    <option value="3">3级 次级支流</option>
+                    <option value="4">4级 一般支流</option>
+                    <option value="5">5级 末级渠系</option>
+                  </select>
+                </div>
+                <div>
+                  <div class="flex justify-between text-[10px] text-slate-400 mb-0.5 font-semibold">
+                    <span>线宽</span>
+                  </div>
+                  <div class="flex items-center gap-2 pt-0.5">
+                    <div class="relative flex items-center flex-1">
+                      <input type="number" id="editRiverWidth" min="0.1" max="20.0" step="0.1" value="3.0" class="w-full px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-white/10 text-xs font-mono font-bold text-cyan-600 dark:text-cyan-400 outline-none focus:border-cyan-500 pr-6" oninput="liveUpdateRiverWidth(this.value)">
+                      <span class="absolute right-1.5 text-[10px] text-slate-400 font-mono pointer-events-none">px</span>
+                    </div>
+                    <div id="preview_single_river_line" class="w-10 rounded-full transition-all shrink-0 border border-black/10 dark:border-white/10" style="height: 3px; background-color: #38bdf8;" title="线条效果预览"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 颜色 -->
+              <div>
+                <label class="block text-[10px] text-slate-400 mb-1 font-semibold">颜色</label>
+                <div class="flex items-center gap-1.5">
+                  <button type="button" onclick="setRiverPresetColor('#06b6d4')" class="w-5 h-5 rounded-full bg-[#06b6d4] border border-white/20 hover:scale-110 transition shadow-sm"></button>
+                  <button type="button" onclick="setRiverPresetColor('#38bdf8')" class="w-5 h-5 rounded-full bg-[#38bdf8] border border-white/20 hover:scale-110 transition shadow-sm"></button>
+                  <button type="button" onclick="setRiverPresetColor('#2563eb')" class="w-5 h-5 rounded-full bg-[#2563eb] border border-white/20 hover:scale-110 transition shadow-sm"></button>
+                  <button type="button" onclick="setRiverPresetColor('#f59e0b')" class="w-5 h-5 rounded-full bg-[#f59e0b] border border-white/20 hover:scale-110 transition shadow-sm"></button>
+                  <button type="button" onclick="setRiverPresetColor('#10b981')" class="w-5 h-5 rounded-full bg-[#10b981] border border-white/20 hover:scale-110 transition shadow-sm"></button>
+                  <button type="button" onclick="setRiverPresetColor('#ef4444')" class="w-5 h-5 rounded-full bg-[#ef4444] border border-white/20 hover:scale-110 transition shadow-sm"></button>
+                  <button type="button" onclick="setRiverPresetColor('#ec4899')" class="w-5 h-5 rounded-full bg-[#ec4899] border border-white/20 hover:scale-110 transition shadow-sm"></button>
+                  <div class="ml-auto flex items-center gap-1">
+                    <input type="color" id="editRiverColor" class="w-6 h-6 rounded cursor-pointer border-0 bg-transparent" oninput="liveUpdateRiver('color', this.value)" onchange="liveUpdateRiver('color', this.value)">
+                  </div>
+                </div>
+              </div>
+
+              <!-- 长度与流经区域 -->
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <div class="flex justify-between items-center text-[10px] text-slate-400 mb-0.5 font-semibold">
+                    <span>长度</span>
+                    <button type="button" onclick="autoComputeRiverLength()" class="text-blue-500 hover:underline text-[9px]">量算</button>
+                  </div>
+                  <div class="relative">
+                    <input type="number" id="editRiverLength" step="0.1" class="w-full px-2 py-1 pr-7 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-xs font-mono text-slate-800 dark:text-slate-200 focus:border-blue-500 outline-none" oninput="liveUpdateRiver('length_km', parseFloat(this.value))">
+                    <span class="absolute right-2 top-1 text-[10px] text-slate-400 font-mono">km</span>
+                  </div>
+                </div>
+                <div>
+                  <label class="block text-[10px] text-slate-400 mb-0.5 font-semibold">流经区域</label>
+                  <input type="text" id="editRiverRiparian" placeholder="流经国家/地区" class="w-full px-2 py-1 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-xs text-slate-800 dark:text-slate-200 focus:border-blue-500 outline-none" oninput="liveUpdateRiver('riparian_states', this.value)">
+                </div>
+              </div>
+
+              <!-- 🌊 水文水质属性 -->
+              <div class="p-2.5 rounded-xl bg-cyan-500/10 border border-cyan-500/25 space-y-2">
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full bg-cyan-500"></span>
+                    <span class="text-xs font-bold text-slate-800 dark:text-white">水文水质</span>
+                  </div>
+                  <button type="button" onclick="syncCurrentRiverFromLevelAttributesUI()" class="text-[10px] text-cyan-600 dark:text-cyan-400 hover:underline flex items-center gap-0.5">
+                    <span>🔄 默认值</span>
+                  </button>
+                </div>
+
+                <!-- 流量与流速 -->
+                <div class="grid grid-cols-2 gap-2 text-[11px]">
+                  <div>
+                    <label class="block text-[10px] text-slate-400 mb-0.5 font-medium">流量 (m³/s)</label>
+                    <input type="number" id="editRiverFlowRate" step="1" class="w-full px-2 py-1 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-xs font-mono font-bold text-cyan-600 dark:text-cyan-400 outline-none focus:border-cyan-500" oninput="liveUpdateRiver('flow_rate_m3s', parseFloat(this.value))">
+                  </div>
+                  <div>
+                    <label class="block text-[10px] text-slate-400 mb-0.5 font-medium">流速 (m/s)</label>
+                    <input type="number" id="editRiverVelocity" step="0.1" class="w-full px-2 py-1 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-xs font-mono text-slate-800 dark:text-white outline-none focus:border-cyan-500" oninput="liveUpdateRiver('velocity_ms', parseFloat(this.value))">
+                  </div>
+                </div>
+
+                <!-- 矿化度与水质 -->
+                <div class="grid grid-cols-2 gap-2 text-[11px]">
+                  <div>
+                    <label class="block text-[10px] text-slate-400 mb-0.5 font-medium">矿化度 (g/L)</label>
+                    <input type="number" id="editRiverSalinity" step="0.05" class="w-full px-2 py-1 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-xs font-mono text-amber-600 dark:text-amber-400 font-bold outline-none focus:border-amber-500" oninput="liveUpdateRiver('salinity_g_l', parseFloat(this.value))">
+                  </div>
+                  <div>
+                    <label class="block text-[10px] text-slate-400 mb-0.5 font-medium">水质</label>
+                    <select id="editRiverWaterQuality" class="w-full px-2 py-1 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-xs text-slate-800 dark:text-white outline-none focus:border-cyan-500" onchange="liveUpdateRiver('water_quality_grade', this.value)">
+                      <option value="Ⅰ类">Ⅰ类</option>
+                      <option value="Ⅱ类">Ⅱ类</option>
+                      <option value="Ⅲ类">Ⅲ类</option>
+                      <option value="Ⅳ类">Ⅳ类</option>
+                      <option value="Ⅴ类">Ⅴ类</option>
+                    </select>
+                  </div>
+                </div>
+
+                <!-- 功能用途 -->
+                <div>
+                  <label class="block text-[10px] text-slate-400 mb-0.5 font-medium">功能用途</label>
+                  <input type="text" id="editRiverFunction" placeholder="功能用途" class="w-full px-2 py-1 rounded bg-white dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-xs text-slate-800 dark:text-white outline-none focus:border-cyan-500" oninput="liveUpdateRiver('function_type', this.value)">
+                </div>
+              </div>
+
+              <!-- 扩展字段 -->
+              <div class="pt-1.5 border-t border-slate-200/60 dark:border-white/[0.06] space-y-1.5">
+                <div class="flex justify-between items-center">
+                  <span class="text-[10px] font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1">
+                    <span>扩展字段</span>
+                    <span id="customFieldsCount" class="text-[9px] font-mono px-1 rounded bg-blue-500/10 text-blue-500">0</span>
+                  </span>
+                  <button type="button" onclick="showAddCustomFieldRow()" class="text-[10px] font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-500 flex items-center gap-0.5">
+                    <span>➕ 新增</span>
+                  </button>
+                </div>
+
+                <div id="customFieldsContainer" class="space-y-1 max-h-36 overflow-y-auto no-scrollbar pr-0.5">
+                </div>
+
+                <div id="addCustomFieldRow" class="hidden p-2 rounded-lg bg-blue-500/10 border border-blue-500/20 space-y-1.5">
+                  <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+                    <input type="text" id="newFieldKey" placeholder="字段名" class="px-1.5 py-1 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-white/10 text-xs text-slate-800 dark:text-white">
+                    <input type="text" id="newFieldValue" placeholder="字段值" class="px-1.5 py-1 rounded bg-white dark:bg-slate-800 border border-slate-300 dark:border-white/10 text-xs text-slate-800 dark:text-white">
+                  </div>
+                  <div class="flex justify-end gap-1.5 text-[10px]">
+                    <button type="button" onclick="confirmAddCustomField()" class="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-500 text-white font-medium">添加</button>
+                    <button type="button" onclick="cancelAddCustomField()" class="px-2 py-0.5 rounded bg-slate-200 dark:bg-slate-700 text-slate-600 dark:text-slate-300">取消</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 底部操作工具栏 -->
+              <div class="flex flex-wrap items-center justify-between gap-1.5 pt-2 border-t border-slate-200/60 dark:border-white/[0.06]">
+                <div class="flex items-center gap-1">
+                  <button type="button" onclick="centerOnCurrentRiver()" class="px-2 py-1 rounded bg-slate-100 dark:bg-white/10 hover:bg-blue-500/20 text-slate-600 dark:text-slate-300 hover:text-blue-500 text-[10px] font-medium transition">📍 居中</button>
+                  <button type="button" onclick="deleteCurrentRiver()" class="px-2 py-1 rounded bg-rose-500/10 hover:bg-rose-500/20 text-rose-500 text-[10px] font-medium transition">🗑️ 移除</button>
+                </div>
+                <div class="flex items-center gap-1">
+                  <button type="button" id="btnSaveRiverEdits" onclick="saveRiverEditsToGlobal()" class="px-2.5 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white font-semibold text-[10px] shadow transition">💾 保存</button>
+                  <button type="button" onclick="exportLatestRiversGeoJSON()" class="px-2 py-1 rounded bg-slate-100 dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 text-slate-700 dark:text-slate-200 text-[10px] transition">📥 导出</button>
+                </div>
+              </div>
+    </div>
+  </div>
+
+  <!-- ================= 6.2.5 独立悬浮式水文站实测流量信息面板 (点击测站即现，换站实时刷新，点击关闭即隐) ================= -->
+  <div id="grdcStationInspectorBox" class="hidden fixed top-14 right-3 w-[388px] max-w-[92vw] max-h-[calc(100vh-4.5rem)] glass-panel rounded-2xl border border-cyan-500/35 shadow-2xl z-40 flex flex-col overflow-hidden transition-[width] duration-200">
+    <!-- 可拖拽头部 (支持超长站点全称完整换行显示，绝不截断) -->
+    <div id="grdcPanelDragHandle" class="px-3.5 py-2.5 bg-gradient-to-r from-cyan-500/15 via-sky-500/10 to-teal-500/10 dark:from-cyan-900/40 dark:to-teal-900/25 border-b border-slate-200/80 dark:border-cyan-500/25 space-y-1 cursor-move select-none shrink-0" title="按住此处可自由拖动面板位置，双击复位">
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 min-w-0">
+          <span class="w-2 h-2 rounded-full bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.8)] shrink-0"></span>
+          <span class="text-[11px] font-bold text-slate-700 dark:text-slate-200 shrink-0">水文站实测径流</span>
+          <span id="grdcNoBadge" class="text-[10px] font-mono px-1.5 py-0.2 rounded bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 shrink-0">GRDC #--</span>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" id="btnGrdcWideToggle" onclick="toggleGrdcPanelWide()" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-white/10 text-slate-600 dark:text-slate-300 hover:text-cyan-600 dark:hover:text-cyan-300 transition" title="加宽/还原面板">加宽</button>
+          <button type="button" onclick="toggleGrdcTableDrawer()" class="text-[10px] px-1.5 py-0.5 rounded text-cyan-700 dark:text-cyan-400 hover:bg-cyan-500/15 transition" title="打开水文站检索总表">📋 总表</button>
+          <button type="button" onclick="closeGrdcStationInspector()" class="w-5 h-5 rounded-md flex items-center justify-center text-slate-500 dark:text-slate-400 hover:bg-rose-500/15 hover:text-rose-500 text-xs font-bold transition" title="关闭面板 (Esc)">✕</button>
+        </div>
+      </div>
+      <div id="grdcTitleName" class="font-bold text-xs text-slate-900 dark:text-cyan-100 leading-snug break-words select-text">GRDC 水文站</div>
+    </div>
+
+    <div id="grdcPanelScrollBody" class="p-3 space-y-2.5 text-xs overflow-y-auto no-scrollbar flex-1">
+      <!-- 核心水文档案网格 -->
+      <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+        <div class="p-1.5 rounded-lg bg-slate-100/85 dark:bg-slate-800/60 border border-slate-200/70 dark:border-white/5">
+          <div class="text-[9px] text-slate-500 dark:text-slate-400">所属河流 / 国家</div>
+          <div class="font-semibold text-slate-800 dark:text-white leading-snug break-words mt-0.5"><span id="grdcRiverName">--</span> · <span id="grdcCountryCode" class="text-cyan-600 dark:text-cyan-400">--</span></div>
+        </div>
+        <div class="p-1.5 rounded-lg bg-slate-100/85 dark:bg-slate-800/60 border border-slate-200/70 dark:border-white/5">
+          <div class="text-[9px] text-slate-500 dark:text-slate-400">控制流域面积 / 海拔</div>
+          <div class="font-mono font-semibold text-slate-800 dark:text-white truncate mt-0.5"><span id="grdcAreaKm2">--</span> / <span id="grdcAltitudeM">--</span></div>
+        </div>
+        <div class="p-1.5 rounded-lg bg-slate-100/85 dark:bg-slate-800/60 border border-slate-200/70 dark:border-white/5">
+          <div class="text-[9px] text-slate-500 dark:text-slate-400">观测年代 / 多年均流</div>
+          <div class="font-mono font-bold text-cyan-700 dark:text-cyan-400 mt-0.5"><span id="grdcObsSpan">--</span> · <span id="grdcMeanQ">--</span></div>
+        </div>
+        <div class="p-1.5 rounded-lg bg-slate-100/85 dark:bg-slate-800/60 border border-slate-200/70 dark:border-white/5">
+          <div class="text-[9px] text-slate-500 dark:text-slate-400">径流年代际趋势</div>
+          <div id="grdcTrendBadge" class="font-mono font-bold text-amber-600 dark:text-amber-400 mt-0.5">--</div>
+        </div>
+      </div>
+
+      <!-- 物理量纲与单位一键切换条 (流量 m³/s · 径流量 亿m³ · 径流深 mm) -->
+      <div class="flex items-center justify-between gap-1.5 px-2 py-1 rounded-lg bg-slate-100/85 dark:bg-slate-800/70 border border-slate-200/70 dark:border-white/5 text-[10px]">
+        <span class="text-slate-600 dark:text-slate-400 font-semibold shrink-0">呈现单位:</span>
+        <div class="flex items-center gap-1">
+          <button type="button" id="btnGrdcUnitFlow" onclick="switchGrdcUnitMode('flow')" class="px-2 py-0.5 rounded font-bold bg-cyan-600 text-white transition">流量 (m³/s)</button>
+          <button type="button" id="btnGrdcUnitVol" onclick="switchGrdcUnitMode('volume')" class="px-2 py-0.5 rounded bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-300 hover:bg-cyan-500/20 transition">径流量 (亿m³)</button>
+          <button type="button" id="btnGrdcUnitDepth" onclick="switchGrdcUnitMode('depth')" class="px-2 py-0.5 rounded bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-300 hover:bg-cyan-500/20 transition">径流深 (mm)</button>
+        </div>
+      </div>
+
+      <!-- 多年实测径流过程线 (原生矢量 SVG · 悬停显示精确数字 · 中文宋体 + 英文数字 Times New Roman) -->
+      <div class="rounded-lg bg-white/95 dark:bg-slate-900/50 border border-slate-200 dark:border-white/10 p-2 space-y-1.5 shadow-sm">
+        <div class="flex items-center justify-between gap-1">
+          <span id="grdcHydroTitle" class="text-[10px] font-bold text-slate-800 dark:text-slate-200 truncate">📈 GRDC 官方实测流量过程线 (m³/s)</span>
+          <div class="flex items-center gap-1 shrink-0">
+            <button type="button" id="btnGrdcModeAnnual" onclick="switchGrdcChartMode('annual')" class="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-600 text-white transition">年均</button>
+            <button type="button" id="btnGrdcModeMonthly" onclick="switchGrdcChartMode('monthly')" class="px-2 py-0.5 rounded text-[10px] bg-slate-200 dark:bg-white/10 text-slate-700 dark:text-slate-300 hover:bg-cyan-500/20 transition">月度</button>
+            <button type="button" onclick="exportGrdcSvgChart('hydro')" class="px-1.5 py-0.5 rounded text-[9px] font-mono bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 hover:bg-emerald-500/20 hover:text-emerald-700 dark:hover:text-emerald-300 transition" title="下载出版级矢量图 (SVG)">SVG</button>
+          </div>
+        </div>
+        <div id="grdcHydrographChart" class="relative w-full h-40 select-none"></div>
+        <div class="flex items-center justify-between text-[10px] text-slate-600 dark:text-slate-400 pt-1 border-t border-slate-200 dark:border-white/5">
+          <span class="flex items-center gap-1 font-medium"><span class="w-2.5 h-0.5 bg-blue-600 dark:bg-sky-400 inline-block"></span>GRDC 实测观测 (矢量·悬停读数)</span>
+          <div id="grdcMaxMinBadge" class="font-mono text-sky-700 dark:text-cyan-400 font-semibold">--</div>
+        </div>
+      </div>
+
+      <!-- 年内 12 个月丰枯季分配 (原生矢量 SVG · 悬停显示精确数字) -->
+      <div class="rounded-lg bg-white/95 dark:bg-slate-900/50 border border-slate-200 dark:border-white/10 p-2 space-y-1 shadow-sm">
+        <div class="flex items-center justify-between gap-1">
+          <span id="grdcSeasonalTitle" class="text-[10px] font-bold text-slate-800 dark:text-slate-200 truncate">📊 年内 12 个月丰枯季流量分配 (m³/s · 6–8月夏汛)</span>
+          <button type="button" onclick="exportGrdcSvgChart('seasonal')" class="px-1.5 py-0.5 rounded text-[9px] font-mono bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 hover:bg-emerald-500/20 hover:text-emerald-700 dark:hover:text-emerald-300 transition shrink-0" title="下载出版级矢量图 (SVG)">SVG</button>
+        </div>
+        <div id="grdcSeasonalChart" class="relative w-full h-32 select-none"></div>
+      </div>
+
+      <!-- 数据溯源、站点数据导出与官方数据包上传入口 -->
+      <div class="flex items-center justify-between gap-1.5 pt-1.5 border-t border-slate-200/70 dark:border-white/10 text-[10px]">
+        <span id="grdcDataSourceTip" class="text-slate-500 dark:text-slate-400 truncate flex-1">GRDC Station Catalogue</span>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button type="button" onclick="exportCurrentGrdcStationData()" class="px-2 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold cursor-pointer transition shadow-sm" title="导出当前选中水文站的完整实测数据 (CSV，含流量/径流量/径流深)">📥 导出数据</button>
+          <label class="px-2 py-1 rounded bg-cyan-600/90 hover:bg-cyan-500 text-white font-semibold cursor-pointer transition shadow-sm" title="导入官方 GRDC 数据包">
+            <span>📂 导入包</span>
+            <input type="file" accept=".zip,.txt,.csv,.xlsx" class="hidden" onchange="handleGrdcPackageUpload(event)">
+          </label>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 6.3 GRDC 全球水文站检索总表抽屉 ================= -->
+  <div id="grdcTableDrawer" class="fixed inset-y-0 right-0 w-96 max-w-[92vw] glass-panel z-50 transform translate-x-full transition-transform duration-300 flex flex-col shadow-2xl border-l border-slate-200/80 dark:border-white/10">
+    <div class="p-3 border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between">
+      <div class="flex items-center gap-2">
+        <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+        <h3 class="text-xs font-bold text-slate-800 dark:text-white">GRDC 国际水文站总表</h3>
+        <span id="grdcTableCountBadge" class="text-[10px] font-mono px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-500 font-bold">0 站</span>
+      </div>
+      <button onclick="toggleGrdcTableDrawer()" class="text-slate-400 hover:text-white text-xs p-1">✕</button>
+    </div>
+
+    <div class="p-2.5 border-b border-slate-200/60 dark:border-white/[0.06] space-y-2 text-xs">
+      <input type="text" placeholder="搜索站名、GRDC站号、河流或国家 (如: Kerki, 伊犁, 2909)..." class="w-full px-2.5 py-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 text-xs text-slate-800 dark:text-white outline-none focus:border-cyan-500" oninput="buildGrdcTableList(this.value)">
+      <div class="flex items-center justify-between text-[10px] text-slate-400">
+        <span>点击站点一键定位并加载多年实测径流图</span>
+        <label class="px-2 py-0.5 rounded bg-cyan-600 hover:bg-cyan-500 text-white font-semibold cursor-pointer">
+          <span>📥 上传 GRDC 包</span>
+          <input type="file" accept=".zip,.txt,.csv,.xlsx" class="hidden" onchange="handleGrdcPackageUpload(event)">
+        </label>
+      </div>
+    </div>
+
+    <div id="grdcTableListBody" class="flex-1 overflow-y-auto p-2 space-y-1.5 text-xs no-scrollbar"></div>
+  </div>
+
+  <!-- ================= 6.4 联合国 FAO 官方水坝工程悬浮详情卡片 ================= -->
+  <div id="faoDamInspectorBox" class="hidden fixed top-16 left-4 w-[360px] max-w-[94vw] glass-panel rounded-2xl shadow-2xl border border-amber-500/35 z-40 overflow-hidden text-xs">
+    <div id="faoDamDragHandle" class="px-3.5 py-2.5 bg-gradient-to-r from-amber-500/15 to-cyan-500/10 border-b border-slate-200/70 dark:border-white/10 flex items-center justify-between gap-2 cursor-move select-none">
+      <div class="flex items-center gap-2 min-w-0">
+        <svg class="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0" viewBox="0 0 20 20" fill="currentColor"><path d="M2 15L5 6H7V4H9V6H11V4H13V6H15L18 15H2Z"/></svg>
+        <span class="font-bold text-slate-800 dark:text-white truncate">FAO 官方水坝工程档案</span>
+        <span id="faoDamIdBadge" class="text-[9px] font-mono px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 shrink-0">--</span>
+      </div>
+      <div class="flex items-center gap-1 shrink-0">
+        <button type="button" onclick="centerOnCurrentFaoDam()" class="text-[10px] px-1.5 py-0.5 rounded bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-600 dark:text-cyan-300 font-medium transition" title="地图居中定位该水坝">🎯 居中</button>
+        <button type="button" onclick="closeFaoDamInspector()" class="text-slate-400 hover:text-rose-500 text-xs px-1 transition" title="关闭">✕</button>
+      </div>
+    </div>
+
+    <div class="p-3 space-y-2.5 max-h-[78vh] overflow-y-auto no-scrollbar">
+      <!-- 1. 名称与资质徽章 -->
+      <div>
+        <div id="faoDamTitle" class="text-sm font-bold text-slate-900 dark:text-white leading-snug">--</div>
+        <div id="faoDamBadges" class="flex flex-wrap items-center gap-1 mt-1"></div>
+      </div>
+
+      <!-- 2. 空间与流域归属 (4格) -->
+      <div class="grid grid-cols-2 gap-1.5 text-[10px]">
+        <div class="p-2 rounded-lg bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-white/[0.06]">
+          <div class="text-slate-400">国家 / 行政区</div>
+          <div id="faoDamCountryAdmin" class="font-semibold text-slate-700 dark:text-slate-200 truncate mt-0.5">--</div>
+        </div>
+        <div class="p-2 rounded-lg bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-white/[0.06]">
+          <div class="text-slate-400">所在河流</div>
+          <div id="faoDamRiver" class="font-semibold text-cyan-700 dark:text-cyan-300 truncate mt-0.5">--</div>
+        </div>
+        <div class="p-2 rounded-lg bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-white/[0.06]">
+          <div class="text-slate-400">一级 / 二级流域</div>
+          <div id="faoDamBasin" class="font-semibold text-slate-700 dark:text-slate-200 truncate mt-0.5">--</div>
+        </div>
+        <div class="p-2 rounded-lg bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-white/[0.06]">
+          <div class="text-slate-400">精确坝址坐标</div>
+          <div id="faoDamCoords" class="font-mono font-semibold text-cyan-600 dark:text-cyan-400 truncate mt-0.5">--</div>
+        </div>
+      </div>
+
+      <!-- 3. 核心工程规模与特征参数 (6格) -->
+      <div class="grid grid-cols-2 gap-1.5 text-[10px]">
+        <div class="p-2 rounded-lg bg-amber-500/10 border border-amber-500/20">
+          <div class="text-slate-500 dark:text-slate-400">总库容</div>
+          <div id="faoDamCapacity" class="font-mono font-bold text-amber-600 dark:text-amber-400 text-[11px] mt-0.5">--</div>
+        </div>
+        <div class="p-2 rounded-lg bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-white/[0.06]">
+          <div class="text-slate-500 dark:text-slate-400">竣工与服役年限</div>
+          <div id="faoDamYearAge" class="font-mono font-bold text-slate-800 dark:text-slate-200 text-[11px] mt-0.5">--</div>
+        </div>
+        <div class="p-2 rounded-lg bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-white/[0.06]">
+          <div class="text-slate-500 dark:text-slate-400">最大坝高</div>
+          <div id="faoDamHeight" class="font-mono font-semibold text-slate-700 dark:text-slate-200 mt-0.5">--</div>
+        </div>
+        <div class="p-2 rounded-lg bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-white/[0.06]">
+          <div class="text-slate-500 dark:text-slate-400">水库面积 / 估算水深</div>
+          <div id="faoDamAreaDepth" class="font-mono font-semibold text-slate-700 dark:text-slate-200 mt-0.5">--</div>
+        </div>
+        <div class="p-2 rounded-lg bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-white/[0.06]">
+          <div class="text-slate-500 dark:text-slate-400">泥沙淤积量</div>
+          <div id="faoDamSediment" class="font-mono font-semibold text-slate-700 dark:text-slate-200 mt-0.5">--</div>
+        </div>
+        <div class="p-2 rounded-lg bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-white/[0.06]">
+          <div class="text-slate-500 dark:text-slate-400">邻近城镇</div>
+          <div id="faoDamCity" class="font-semibold text-slate-700 dark:text-slate-200 truncate mt-0.5">--</div>
+        </div>
+      </div>
+
+      <!-- 4. 主要工程用途 -->
+      <div class="space-y-1">
+        <div class="text-[10px] font-semibold text-slate-500 dark:text-slate-400">主要工程用途</div>
+        <div id="faoDamPurposes" class="flex flex-wrap gap-1">--</div>
+      </div>
+
+      <!-- 5. 流域群统计、水库实测水位与邻近测站调节分析 -->
+      <div id="faoDamContextBox" class="p-2.5 rounded-lg bg-cyan-500/10 border border-cyan-500/20 space-y-1.5 text-[10px]">
+        <div class="font-semibold text-cyan-700 dark:text-cyan-300 flex items-center justify-between">
+          <span>📊 流域枢纽群 & 实测水文联查</span>
+          <span id="faoDamBasinRank" class="font-mono text-[9px] text-amber-600 dark:text-amber-300">--</span>
+        </div>
+        <div id="faoDamNearestLake" class="hidden text-slate-600 dark:text-slate-300 flex items-center justify-between gap-1"></div>
+        <div id="faoDamNearestGauge" class="text-slate-600 dark:text-slate-300 flex items-center justify-between gap-1">--</div>
+        <div id="faoDamRegCoeff" class="hidden text-[9px] font-mono text-emerald-700 dark:text-emerald-300"></div>
+        <div id="faoDamRasterProbe" class="hidden text-slate-500 dark:text-slate-400 font-mono text-[9px]"></div>
+        <div id="faoDamPeerDams" class="hidden pt-1 border-t border-cyan-500/15 space-y-1"></div>
+      </div>
+
+      <!-- 6. 官方备注与文献溯源 -->
+      <div id="faoDamNotesBox" class="hidden p-2 rounded-lg bg-slate-100/70 dark:bg-slate-800/50 border border-slate-200/60 dark:border-white/[0.06] text-[10px] text-slate-600 dark:text-slate-300 leading-relaxed"></div>
+
+      <div class="pt-1.5 border-t border-slate-200/60 dark:border-white/10 flex items-center justify-between gap-2 text-[9px] text-slate-400">
+        <span id="faoDamSource">UN FAO AQUASTAT / AQUAMAPS</span>
+        <span id="faoDamRefs" class="font-mono truncate">--</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 9. 全球水电站详情悬浮信息卡 (WRI GPPDB) ================= -->
+  <div id="hydropowerInspectorBox" class="hidden fixed right-4 top-20 z-50 w-96 max-w-[94vw] max-h-[82vh] flex flex-col glass-panel rounded-2xl shadow-2xl border border-purple-400/40 dark:border-purple-400/30 overflow-hidden">
+    <div id="hydroInspectorHeader" class="px-3.5 py-2.5 bg-gradient-to-r from-purple-700/15 via-violet-500/10 to-cyan-500/10 border-b border-slate-200/70 dark:border-white/10 flex items-center justify-between gap-2 cursor-move select-none">
+      <div class="flex items-start gap-2 min-w-0 flex-1">
+        <svg class="w-4 h-4 shrink-0 mt-0.5" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="10.2" fill="#FFFFFF" stroke="#111827" stroke-width="1.05"/>
+          <path d="M14.2 4.2L6.8 12.7H11.6L9.8 19.8L17.2 11.2H12.4Z" fill="#2563EB"/>
+        </svg>
+        <div class="min-w-0 flex-1">
+          <div id="hydroTitle" class="text-xs font-bold text-slate-800 dark:text-white leading-snug break-words">水电站工程档案</div>
+          <div id="hydroSubTitleEn" class="text-[10px] font-medium text-slate-500 dark:text-slate-400 leading-tight break-words mt-0.5"></div>
+          <div class="flex flex-wrap items-center gap-1 mt-1">
+            <span id="hydroIdBadge" class="px-1.5 py-0.5 rounded text-[9px] font-mono bg-purple-500/15 text-purple-700 dark:text-purple-300 border border-purple-500/25 shrink-0">--</span>
+            <div id="hydroBadges" class="flex flex-wrap items-center gap-1"></div>
+          </div>
+        </div>
+      </div>
+      <div class="flex items-center gap-1 shrink-0">
+        <button onclick="centerOnCurrentHydropower()" class="p-1 rounded hover:bg-purple-500/15 text-purple-600 dark:text-purple-400 transition" title="定位居中">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        </button>
+        <button onclick="closeHydropowerInspector()" class="p-1 rounded hover:bg-rose-500/15 text-slate-400 hover:text-rose-500 transition" title="关闭">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="p-3 overflow-y-auto custom-scrollbar space-y-2.5 text-[11px]">
+      <!-- 1. 国家、坐标与业主 -->
+      <div class="p-2 rounded-lg bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-white/[0.06] space-y-1 text-[10px]">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-slate-500 dark:text-slate-400">所属国家 / 地区</span>
+          <span id="hydroCountry" class="font-semibold text-slate-800 dark:text-slate-100 text-right">--</span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-slate-500 dark:text-slate-400">业主 / 运营机构</span>
+          <span id="hydroOwner" class="font-medium text-slate-700 dark:text-slate-200 text-right truncate max-w-[210px]">--</span>
+        </div>
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-slate-500 dark:text-slate-400">经纬度坐标</span>
+          <span id="hydroCoords" class="font-mono text-slate-600 dark:text-slate-300">--</span>
+        </div>
+      </div>
+
+      <!-- 2. 装机容量与发电指标 -->
+      <div class="grid grid-cols-2 gap-1.5 text-[10px]">
+        <div class="p-2 rounded-lg bg-purple-500/10 border border-purple-500/20">
+          <div class="text-slate-500 dark:text-slate-400">装机容量</div>
+          <div id="hydroCapacity" class="font-mono font-bold text-purple-700 dark:text-purple-300 text-[11px] mt-0.5">--</div>
+        </div>
+        <div class="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
+          <div id="hydroGenLabel" class="text-slate-500 dark:text-slate-400">年发电量</div>
+          <div id="hydroGeneration" class="font-mono font-bold text-emerald-700 dark:text-emerald-300 text-[11px] mt-0.5">--</div>
+        </div>
+        <div class="p-2 rounded-lg bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-white/[0.06]">
+          <div class="text-slate-500 dark:text-slate-400">年利用小时数 / 容量因子</div>
+          <div id="hydroUtilHours" class="font-mono font-semibold text-slate-700 dark:text-slate-200 mt-0.5">--</div>
+        </div>
+        <div class="p-2 rounded-lg bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-white/[0.06]">
+          <div class="text-slate-500 dark:text-slate-400">投产年份与服役年限</div>
+          <div id="hydroCommYear" class="font-mono font-semibold text-slate-700 dark:text-slate-200 mt-0.5">--</div>
+        </div>
+      </div>
+
+      <!-- 3. 多年实测发电量序列 (2013-2019) -->
+      <div id="hydroSeriesBox" class="hidden p-2 rounded-lg bg-slate-100/80 dark:bg-slate-800/60 border border-slate-200/60 dark:border-white/[0.06] space-y-1 text-[10px]">
+        <div class="flex items-center justify-between text-slate-500 dark:text-slate-400">
+          <span>📈 2013–2019 实测年发电量 (GWh)</span>
+          <span id="hydroSeriesAvg" class="font-mono text-emerald-600 dark:text-emerald-400 font-semibold">--</span>
+        </div>
+        <div id="hydroSeriesBars" class="grid grid-cols-7 gap-1 items-end h-12 pt-1"></div>
+      </div>
+
+      <!-- 4. 同国水电排名与关联水利枢纽/测站联查 -->
+      <div id="hydroContextBox" class="p-2.5 rounded-lg bg-cyan-500/10 border border-cyan-500/20 space-y-1.5 text-[10px]">
+        <div class="font-semibold text-cyan-700 dark:text-cyan-300 flex items-center justify-between">
+          <span>🔗 国家排名 & 流域枢纽联查</span>
+          <span id="hydroCountryRank" class="font-mono text-[9px] text-purple-700 dark:text-purple-300">--</span>
+        </div>
+        <div id="hydroNearestDam" class="hidden text-slate-600 dark:text-slate-300 flex items-center justify-between gap-1"></div>
+        <div id="hydroNearestLake" class="hidden text-slate-600 dark:text-slate-300 flex items-center justify-between gap-1"></div>
+        <div id="hydroNearestGauge" class="text-slate-600 dark:text-slate-300 flex items-center justify-between gap-1">--</div>
+        <div id="hydroPeerPlants" class="hidden pt-1 border-t border-cyan-500/15 space-y-1"></div>
+      </div>
+
+      <div class="pt-1.5 border-t border-slate-200/60 dark:border-white/10 flex items-center justify-between gap-2 text-[9px] text-slate-400">
+        <span id="hydroSource">WRI Global Power Plant DB</span>
+        <a id="hydroUrlLink" href="#" target="_blank" rel="noopener noreferrer" class="hidden text-cyan-600 dark:text-cyan-400 hover:underline truncate">官方数据链接 ↗</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 10. 全球山地冰川编目悬浮信息卡 ================= -->
+  <div id="glacierInspectorBox" class="hidden fixed right-4 top-20 z-50 w-80 max-w-[94vw] flex flex-col glass-panel rounded-2xl shadow-2xl border border-sky-400/40 overflow-hidden">
+    <div id="glacierInspectorHeader" class="px-3.5 py-2.5 bg-gradient-to-r from-sky-500/15 via-cyan-400/10 to-blue-500/10 border-b border-slate-200/70 dark:border-white/10 flex items-start justify-between gap-2 cursor-move select-none">
+      <div class="min-w-0 flex-1">
+        <div id="glacierTitle" class="text-xs font-bold text-slate-800 dark:text-white leading-snug break-words">山地冰川档案</div>
+        <div id="glacierSubTitleEn" class="text-[10px] text-slate-500 dark:text-slate-400 leading-tight break-words mt-0.5"></div>
+      </div>
+      <button onclick="closeGlacierInspector()" class="p-1 rounded hover:bg-rose-500/15 text-slate-400 hover:text-rose-500 transition shrink-0" title="关闭">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="p-3 space-y-2 text-[10px]">
+      <div class="grid grid-cols-2 gap-1.5">
+        <div class="p-2 rounded-lg bg-sky-500/10 border border-sky-500/20">
+          <div class="text-slate-500 dark:text-slate-400">冰川覆盖面积</div>
+          <div id="glacierArea" class="font-mono font-bold text-sky-700 dark:text-sky-300 text-[11px] mt-0.5">--</div>
+        </div>
+        <div class="p-2 rounded-lg bg-cyan-500/10 border border-cyan-500/20">
+          <div class="text-slate-500 dark:text-slate-400">估算冰储量当量</div>
+          <div id="glacierVolumeEst" class="font-mono font-bold text-cyan-700 dark:text-cyan-300 text-[11px] mt-0.5">--</div>
+        </div>
+      </div>
+      <div class="p-2 rounded-lg bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-white/[0.06] space-y-1">
+        <div class="flex items-center justify-between"><span class="text-slate-500">所属冰川区</span><span id="glacierRegion" class="font-semibold text-slate-800 dark:text-slate-100">--</span></div>
+        <div class="flex items-center justify-between"><span class="text-slate-500">质心坐标</span><span id="glacierCoords" class="font-mono text-slate-600 dark:text-slate-300">--</span></div>
+      </div>
+      <div id="glacierHydroLink" class="hidden p-2 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-between gap-1 text-slate-600 dark:text-slate-300"></div>
+      <div class="text-[9px] text-slate-400 pt-1 border-t border-slate-200/60 dark:border-white/10 flex justify-between">
+        <span>Natural Earth 10m Glaciated Areas</span>
+        <span id="glacierIdBadge" class="font-mono">--</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 11. 全球光伏与风电电站悬浮信息卡 ================= -->
+  <div id="renewableInspectorBox" class="hidden fixed right-4 top-20 z-50 w-88 max-w-[94vw] flex flex-col glass-panel rounded-2xl shadow-2xl border border-amber-400/40 overflow-hidden">
+    <div id="renewableInspectorHeader" class="px-3.5 py-2.5 bg-gradient-to-r from-amber-500/15 via-emerald-500/10 to-cyan-500/10 border-b border-slate-200/70 dark:border-white/10 flex items-start justify-between gap-2 cursor-move select-none">
+      <div class="min-w-0 flex-1">
+        <div id="renTitle" class="text-xs font-bold text-slate-800 dark:text-white leading-snug break-words">新能源电站档案</div>
+        <div id="renSubTitleEn" class="text-[10px] text-slate-500 dark:text-slate-400 leading-tight break-words mt-0.5"></div>
+        <div class="flex flex-wrap items-center gap-1 mt-1">
+          <span id="renIdBadge" class="px-1.5 py-0.5 rounded text-[9px] font-mono bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25">--</span>
+          <span id="renFuelBadge" class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border border-emerald-500/25">--</span>
+        </div>
+      </div>
+      <button onclick="closeRenewableInspector()" class="p-1 rounded hover:bg-rose-500/15 text-slate-400 hover:text-rose-500 transition shrink-0" title="关闭">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="p-3 space-y-2 text-[10px]">
+      <div class="p-2 rounded-lg bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-white/[0.06] space-y-1">
+        <div class="flex items-center justify-between gap-2"><span class="text-slate-500">所属国家</span><span id="renCountry" class="font-semibold text-slate-800 dark:text-slate-100">--</span></div>
+        <div class="flex items-center justify-between gap-2"><span class="text-slate-500">业主机构</span><span id="renOwner" class="text-slate-700 dark:text-slate-200 truncate max-w-[190px]">--</span></div>
+        <div class="flex items-center justify-between gap-2"><span class="text-slate-500">经纬度</span><span id="renCoords" class="font-mono text-slate-600 dark:text-slate-300">--</span></div>
+      </div>
+      <div class="grid grid-cols-2 gap-1.5">
+        <div class="p-2 rounded-lg bg-amber-500/10 border border-amber-500/20">
+          <div class="text-slate-500 dark:text-slate-400">装机容量</div>
+          <div id="renCapacity" class="font-mono font-bold text-amber-700 dark:text-amber-300 text-[11px] mt-0.5">--</div>
+        </div>
+        <div class="p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20">
+          <div id="renGenLabel" class="text-slate-500 dark:text-slate-400">年发电量</div>
+          <div id="renGeneration" class="font-mono font-bold text-emerald-700 dark:text-emerald-300 text-[11px] mt-0.5">--</div>
+        </div>
+        <div class="p-2 rounded-lg bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-white/[0.06]">
+          <div class="text-slate-500">利用小时数</div>
+          <div id="renUtilHours" class="font-mono font-semibold text-slate-700 dark:text-slate-200 mt-0.5">--</div>
+        </div>
+        <div class="p-2 rounded-lg bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-white/[0.06]">
+          <div class="text-slate-500">投产年份</div>
+          <div id="renCommYear" class="font-mono font-semibold text-slate-700 dark:text-slate-200 mt-0.5">--</div>
+        </div>
+      </div>
+      <div id="renHydroComplement" class="hidden p-2 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-between gap-1 text-slate-600 dark:text-slate-300"></div>
+      <div class="pt-1 border-t border-slate-200/60 dark:border-white/10 flex items-center justify-between text-[9px] text-slate-400">
+        <span id="renSource">WRI Global Power Plant DB</span>
+        <a id="renUrlLink" href="#" target="_blank" rel="noopener noreferrer" class="hidden text-cyan-600 dark:text-cyan-400 hover:underline">官方链接 ↗</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 12. 淡水质量监测站悬浮信息卡 (WQP) ================= -->
+  <div id="waterQualityInspectorBox" class="hidden fixed right-4 top-20 z-50 w-88 max-w-[94vw] flex flex-col glass-panel rounded-2xl shadow-2xl border border-teal-400/40 overflow-hidden">
+    <div id="wqInspectorHeader" class="px-3.5 py-2.5 bg-gradient-to-r from-teal-500/15 via-emerald-500/10 to-cyan-500/10 border-b border-slate-200/70 dark:border-white/10 flex items-start justify-between gap-2 cursor-move select-none">
+      <div class="min-w-0 flex-1">
+        <div id="wqTitle" class="text-xs font-bold text-slate-800 dark:text-white leading-snug break-words">水质监测站点档案</div>
+        <div id="wqSubTitleEn" class="text-[10px] text-slate-500 dark:text-slate-400 leading-tight break-words mt-0.5"></div>
+        <div class="flex flex-wrap items-center gap-1 mt-1">
+          <span id="wqIdBadge" class="px-1.5 py-0.5 rounded text-[9px] font-mono bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/25">--</span>
+          <span id="wqTypeBadge" class="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border border-cyan-500/25">--</span>
+        </div>
+      </div>
+      <button onclick="closeWaterQualityInspector()" class="p-1 rounded hover:bg-rose-500/15 text-slate-400 hover:text-rose-500 transition shrink-0" title="关闭">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="p-3 space-y-2 text-[10px]">
+      <div class="p-2 rounded-lg bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-white/[0.06] space-y-1">
+        <div class="flex items-center justify-between gap-2"><span class="text-slate-500">监测机构</span><span id="wqOrg" class="font-medium text-slate-800 dark:text-slate-100 text-right truncate max-w-[200px]">--</span></div>
+        <div class="flex items-center justify-between gap-2"><span class="text-slate-500">站点坐标</span><span id="wqCoords" class="font-mono text-slate-600 dark:text-slate-300">--</span></div>
+        <div class="flex items-center justify-between gap-2"><span class="text-slate-500">最近采样日期</span><span id="wqDate" class="font-mono text-slate-600 dark:text-slate-300">--</span></div>
+      </div>
+      <div class="grid grid-cols-2 gap-1.5">
+        <div class="p-2 rounded-lg bg-teal-500/10 border border-teal-500/20">
+          <div class="text-slate-500">电导率 EC / 估算 TDS</div>
+          <div id="wqEcTds" class="font-mono font-bold text-teal-700 dark:text-teal-300 text-[11px] mt-0.5">--</div>
+        </div>
+        <div class="p-2 rounded-lg bg-cyan-500/10 border border-cyan-500/20">
+          <div class="text-slate-500">酸碱度 pH</div>
+          <div id="wqPh" class="font-mono font-bold text-cyan-700 dark:text-cyan-300 text-[11px] mt-0.5">--</div>
+        </div>
+        <div class="p-2 rounded-lg bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-white/[0.06]">
+          <div class="text-slate-500">溶解氧 DO</div>
+          <div id="wqDo" class="font-mono font-semibold text-slate-700 dark:text-slate-200 mt-0.5">--</div>
+        </div>
+        <div class="p-2 rounded-lg bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-white/[0.06]">
+          <div class="text-slate-500">水温</div>
+          <div id="wqTemp" class="font-mono font-semibold text-slate-700 dark:text-slate-200 mt-0.5">--</div>
+        </div>
+      </div>
+      <div id="wqNearestGauge" class="hidden p-2 rounded-lg bg-cyan-500/10 border border-cyan-500/20 flex items-center justify-between gap-1 text-slate-600 dark:text-slate-300"></div>
+      <div class="pt-1 border-t border-slate-200/60 dark:border-white/10 flex justify-between text-[9px] text-slate-400">
+        <span>US EPA / USGS Water Quality Portal</span>
+        <span id="wqHucBadge" class="font-mono">--</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 13. USGS M4.5+ 地震与水利抗震安全悬浮信息卡 ================= -->
+  <div id="earthquakeInspectorBox" class="hidden fixed right-4 top-20 z-50 w-88 max-w-[94vw] flex flex-col glass-panel rounded-2xl shadow-2xl border border-rose-400/40 overflow-hidden">
+    <div id="eqInspectorHeader" class="px-3.5 py-2.5 bg-gradient-to-r from-rose-500/15 via-orange-500/10 to-amber-500/10 border-b border-slate-200/70 dark:border-white/10 flex items-start justify-between gap-2 cursor-move select-none">
+      <div class="min-w-0 flex-1">
+        <div id="eqTitle" class="text-xs font-bold text-slate-800 dark:text-white leading-snug break-words">地震事件档案</div>
+        <div id="eqSubTitleEn" class="text-[10px] text-slate-500 dark:text-slate-400 leading-tight break-words mt-0.5"></div>
+        <div class="flex flex-wrap items-center gap-1 mt-1">
+          <span id="eqMagBadge" class="px-1.5 py-0.5 rounded text-[9px] font-mono font-bold bg-rose-500/20 text-rose-700 dark:text-rose-300 border border-rose-500/30">--</span>
+          <span id="eqDepthBadge" class="px-1.5 py-0.5 rounded text-[9px] font-mono bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/25">--</span>
+        </div>
+      </div>
+      <button onclick="closeEarthquakeInspector()" class="p-1 rounded hover:bg-rose-500/15 text-slate-400 hover:text-rose-500 transition shrink-0" title="关闭">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="p-3 space-y-2 text-[10px]">
+      <div class="p-2 rounded-lg bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-white/[0.06] space-y-1">
+        <div class="flex items-center justify-between gap-2"><span class="text-slate-500">发震时间</span><span id="eqTime" class="font-mono text-slate-800 dark:text-slate-100">--</span></div>
+        <div class="flex items-center justify-between gap-2"><span class="text-slate-500">震中坐标</span><span id="eqCoords" class="font-mono text-slate-600 dark:text-slate-300">--</span></div>
+      </div>
+      <div id="eqNearestDam" class="hidden p-2 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-between gap-1 text-slate-600 dark:text-slate-300"></div>
+      <div id="eqNearestHydro" class="hidden p-2 rounded-lg bg-purple-500/10 border border-purple-500/20 flex items-center justify-between gap-1 text-slate-600 dark:text-slate-300"></div>
+      <div class="pt-1 border-t border-slate-200/60 dark:border-white/10 flex items-center justify-between text-[9px] text-slate-400">
+        <span>USGS Earthquake Hazards (近30天)</span>
+        <a id="eqUrlLink" href="#" target="_blank" rel="noopener noreferrer" class="hidden text-cyan-600 dark:text-cyan-400 hover:underline">USGS 详情 ↗</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 14. 专题网格数据介绍弹窗 (Raster Metadata Modal) ================= -->
+  <div id="rasterInfoModal" onclick="if(event.target===this) closeRasterInfoModal()" class="hidden fixed inset-0 z-[70] bg-slate-950/50 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="w-full max-w-md glass-panel rounded-2xl shadow-2xl border border-cyan-500/30 overflow-hidden">
+      <div class="px-4 py-3 bg-gradient-to-r from-cyan-500/15 via-sky-500/10 to-blue-500/10 border-b border-slate-200/70 dark:border-white/10 flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <h3 id="rasterInfoTitle" class="text-sm font-bold text-slate-800 dark:text-white leading-snug">数据介绍</h3>
+          <div id="rasterInfoSubtitle" class="text-[11px] text-cyan-700 dark:text-cyan-300 mt-0.5 truncate">--</div>
+        </div>
+        <button type="button" onclick="closeRasterInfoModal()" class="p-1 rounded-lg hover:bg-rose-500/15 text-slate-400 hover:text-rose-500 transition shrink-0" title="关闭">✕</button>
+      </div>
+      <div class="p-4 space-y-3 text-xs">
+        <div class="grid grid-cols-2 gap-2 text-[11px]">
+          <div class="p-2 rounded-lg bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-white/[0.06]">
+            <div class="text-slate-400 text-[10px]">数据年份 / 时段</div>
+            <div id="rasterInfoYear" class="font-semibold text-slate-800 dark:text-slate-100 mt-0.5">--</div>
+          </div>
+          <div class="p-2 rounded-lg bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-white/[0.06]">
+            <div class="text-slate-400 text-[10px]">空间分辨率 / 单位</div>
+            <div id="rasterInfoResUnit" class="font-semibold text-slate-800 dark:text-slate-100 mt-0.5">--</div>
+          </div>
+        </div>
+        <div class="p-2.5 rounded-lg bg-slate-100/80 dark:bg-slate-800/70 border border-slate-200/60 dark:border-white/[0.06] space-y-1 text-[11px]">
+          <div class="flex justify-between gap-2"><span class="text-slate-400 shrink-0">覆盖范围:</span><span id="rasterInfoCoverage" class="font-medium text-slate-700 dark:text-slate-200 text-right">--</span></div>
+          <div class="flex justify-between gap-2"><span class="text-slate-400 shrink-0">权威来源:</span><span id="rasterInfoSource" class="font-medium text-cyan-700 dark:text-cyan-300 text-right">--</span></div>
+          <div class="flex justify-between gap-2"><span class="text-slate-400 shrink-0">数值统计:</span><span id="rasterInfoStats" class="font-mono text-slate-600 dark:text-slate-300 text-right">--</span></div>
+        </div>
+        <div class="p-3 rounded-xl bg-cyan-500/8 border border-cyan-500/20">
+          <div class="text-[10px] font-bold text-cyan-700 dark:text-cyan-300 mb-1">📖 数据说明与科研用途</div>
+          <p id="rasterInfoDesc" class="text-[11.5px] leading-relaxed text-slate-700 dark:text-slate-200">--</p>
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-1">
+          <button type="button" onclick="closeRasterInfoModal()" class="px-3 py-1.5 rounded-lg bg-slate-200/80 dark:bg-white/10 hover:bg-slate-300/80 dark:hover:bg-white/20 text-slate-700 dark:text-slate-200 text-xs font-medium transition">关闭</button>
+          <button type="button" id="rasterInfoLoadBtn" class="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold shadow-sm transition">加载到地图</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</body>
+</html>
