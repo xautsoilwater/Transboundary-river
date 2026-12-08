@@ -1269,14 +1269,20 @@ export class BasinDigitalMapCore {
   }
 
   flyTo(targetLon, targetLat, targetZoom = 6.8) {
-    const startLon = this.centerLon;
-    const startLat = this.centerLat;
-    const startZoom = this.zoomFloat;
+    if (!Number.isFinite(targetLon) || !Number.isFinite(targetLat) || !Number.isFinite(targetZoom)) return;
+    if (this._flyRafId) {
+      cancelAnimationFrame(this._flyRafId);
+      this._flyRafId = null;
+    }
+    const startLon = Number(this.centerLon) || 0;
+    const startLat = Number(this.centerLat) || 0;
+    const startZoom = Number(this.zoomFloat) || 6.0;
     const duration = 500;
-    const startTime = performance.now();
+    let startTime = null;
 
     const anim = (now) => {
-      const progress = Math.min(1, (now - startTime) / duration);
+      if (startTime === null) startTime = now;
+      const progress = Math.max(0, Math.min(1, (now - startTime) / duration));
       const ease = 1 - Math.pow(1 - progress, 3);
 
       this.centerLon = startLon + (targetLon - startLon) * ease;
@@ -1285,9 +1291,18 @@ export class BasinDigitalMapCore {
       this.zoomLevel = Math.round(this.zoomFloat);
       this.requestRender();
 
-      if (progress < 1) requestAnimationFrame(anim);
+      if (progress < 1) {
+        this._flyRafId = requestAnimationFrame(anim);
+      } else {
+        this.centerLon = targetLon;
+        this.centerLat = targetLat;
+        this.zoomFloat = targetZoom;
+        this.zoomLevel = Math.round(targetZoom);
+        this._flyRafId = null;
+        this.requestRender();
+      }
     };
-    requestAnimationFrame(anim);
+    this._flyRafId = requestAnimationFrame(anim);
   }
 
   fitFeatureBoundsToScreen(feat, paddingRatio = 0.10) {

@@ -1087,9 +1087,11 @@ function selectTransboundaryBasin(bcodeOrKey) {
       map.selectedTransboundary = target;
       if (typeof map.fitFeatureBoundsToScreen === 'function') {
         map.fitFeatureBoundsToScreen(target, 0.10);
+      } else if (Array.isArray(target.properties?.centroid) && target.properties.centroid.length >= 2) {
+        map.flyTo(Number(target.properties.centroid[0]), Number(target.properties.centroid[1]), 4.5);
       }
       if (typeof window.openTransboundaryInspector === 'function') {
-        window.openTransboundaryInspector(target);
+        setTimeout(() => window.openTransboundaryInspector(target), 520);
       }
       map.requestRender();
     }
