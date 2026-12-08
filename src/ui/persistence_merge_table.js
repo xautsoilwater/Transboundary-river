@@ -25,10 +25,10 @@ function updateUndoButtonUI() {
   if (count > 0) {
     const lastDesc = window.__riverUndoStack[count - 1].desc || '上一步操作';
     btn.title = `撤销：${lastDesc} (Cmd/Ctrl+Z)`;
-    btn.className = 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition flex items-center gap-0.5';
+    btn.className = 'px-2 py-0.5 rounded text-[10.5px] font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition inline-flex items-center gap-1 whitespace-nowrap shrink-0';
   } else {
     btn.title = '暂无可撤销的操作 (Cmd/Ctrl+Z)';
-    btn.className = 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 dark:bg-white/5 text-slate-400 border border-slate-200/50 dark:border-white/5 opacity-50 cursor-not-allowed transition flex items-center gap-0.5';
+    btn.className = 'px-2 py-0.5 rounded text-[10.5px] font-semibold bg-slate-100 dark:bg-white/5 text-slate-400 border border-slate-200/50 dark:border-white/5 opacity-50 cursor-not-allowed transition inline-flex items-center gap-1 whitespace-nowrap shrink-0';
   }
 }
 

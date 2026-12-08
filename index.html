@@ -445,26 +445,30 @@
         <!-- 🌊 水系编辑 -->
         <div id="cardRiverEditor" class="rounded-xl bg-slate-50/80 dark:bg-slate-900/60 border border-blue-500/30 overflow-hidden shadow-sm transition-all duration-300">
           <!-- 头部 -->
-          <div class="px-3 py-2 bg-gradient-to-r from-blue-900/20 to-cyan-900/10 flex items-center justify-between border-b border-blue-500/20">
-            <div class="flex items-center gap-1.5 min-w-0">
-              <span class="w-2 h-2 rounded-full bg-blue-500"></span>
-              <span class="font-bold text-slate-800 dark:text-blue-200 truncate">水系编辑</span>
-              <span class="hidden text-[10px] font-mono px-1.5 py-0.2 rounded bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20" id="riverEditBadge">待选</span>
+          <div class="px-3 py-2 bg-gradient-to-r from-blue-900/20 to-cyan-900/10 border-b border-blue-500/20 space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-1.5 min-w-0">
+                <span class="w-2 h-2 rounded-full bg-blue-500 shrink-0"></span>
+                <span class="font-bold text-slate-800 dark:text-blue-200 whitespace-nowrap">水系编辑</span>
+                <span class="hidden text-[10px] font-mono px-1.5 py-0.2 rounded bg-blue-500/10 text-blue-700 dark:text-blue-300 border border-blue-500/20 whitespace-nowrap" id="riverEditBadge">待选</span>
+              </div>
+              <div class="flex items-center gap-1.5 shrink-0">
+                <button onclick="toggleRiverTableDrawer()" class="text-[11px] text-blue-600 dark:text-blue-400 hover:underline px-1 py-0.5 rounded transition whitespace-nowrap" title="水系总表">📋 河网</button>
+                <button onclick="toggleLakeTableDrawer()" class="text-[11px] text-sky-600 dark:text-sky-400 hover:underline px-1 py-0.5 rounded transition whitespace-nowrap" title="湖库总表">🌊 湖库</button>
+                <button onclick="toggleGrdcTableDrawer()" class="text-[11px] text-cyan-600 dark:text-cyan-400 hover:underline px-1 py-0.5 rounded transition whitespace-nowrap" title="GRDC 全球水文站总表">📡 测站</button>
+                <button onclick="clearRiverSelection()" id="riverClearBtn" class="hidden text-slate-400 hover:text-rose-500 text-[11px] px-1 py-0.5 rounded transition shrink-0" title="取消选中">✕</button>
+              </div>
             </div>
-            <div class="flex items-center gap-1">
-              <button onclick="startDrawNewRiver()" class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition flex items-center gap-1" title="绘制新水系">
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button onclick="startDrawNewRiver()" class="px-2 py-0.5 rounded text-[10.5px] font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition inline-flex items-center gap-1 whitespace-nowrap shrink-0" title="绘制新水系">
                 <span>✏️ 绘制</span>
               </button>
-              <button id="btnUndoRiverEdit" onclick="undoLastRiverAction()" disabled class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 dark:bg-white/5 text-slate-400 border border-slate-200/50 dark:border-white/5 opacity-50 cursor-not-allowed transition flex items-center gap-0.5" title="暂无可撤销的操作 (Cmd/Ctrl+Z)">
+              <button id="btnUndoRiverEdit" onclick="undoLastRiverAction()" disabled class="px-2 py-0.5 rounded text-[10.5px] font-semibold bg-slate-100 dark:bg-white/5 text-slate-400 border border-slate-200/50 dark:border-white/5 opacity-50 cursor-not-allowed transition inline-flex items-center gap-1 whitespace-nowrap shrink-0" title="暂无可撤销的操作 (Cmd/Ctrl+Z)">
                 ↶ 撤销
               </button>
-              <button id="btnMultiSelectMode" onclick="toggleMultiSelectMode()" class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 dark:bg-white/10 hover:bg-amber-500/20 text-slate-600 dark:text-slate-300 hover:text-amber-500 border border-slate-200/60 dark:border-white/10 transition" title="多选合并">
+              <button id="btnMultiSelectMode" onclick="toggleMultiSelectMode()" class="px-2 py-0.5 rounded text-[10.5px] font-semibold bg-slate-100 dark:bg-white/10 hover:bg-amber-500/20 text-slate-600 dark:text-slate-300 hover:text-amber-500 border border-slate-200/60 dark:border-white/10 transition inline-flex items-center gap-1 whitespace-nowrap shrink-0" title="多选合并">
                 🔀 合并
               </button>
-              <button onclick="toggleRiverTableDrawer()" class="text-xs text-blue-600 dark:text-blue-400 hover:underline px-1 py-0.5 rounded transition" title="水系总表">📋 河网</button>
-              <button onclick="toggleLakeTableDrawer()" class="text-xs text-sky-600 dark:text-sky-400 hover:underline px-1 py-0.5 rounded transition" title="湖库总表">🌊 湖库</button>
-              <button onclick="toggleGrdcTableDrawer()" class="text-xs text-cyan-600 dark:text-cyan-400 hover:underline px-1 py-0.5 rounded transition" title="GRDC 全球水文站总表">📡 测站</button>
-              <button onclick="clearRiverSelection()" id="riverClearBtn" class="hidden text-slate-400 hover:text-rose-500 text-[11px] px-1 py-0.5 rounded transition" title="取消选中">✕</button>
             </div>
           </div>
 
@@ -1341,8 +1345,8 @@
 
   <!-- ================= 5. 响应式折叠引擎与高帧率科学绘图脚本 ================= -->
   <!-- ================= 5. 聚合前端业务控制器 (~35KB Gzip) 与微内核数字地图引擎 ================= -->
-  <script src="/api/ui_bundle.js?v=20261208_v36"></script>
-  <script type="module" src="src/main.js?v=20261208_v36"></script>
+  <script src="/api/ui_bundle.js?v=20261208_v37"></script>
+  <script type="module" src="src/main.js?v=20261208_v37"></script>
   <!-- ================= 6. 中亚水系属性总表检索抽屉 ================= -->
   <div id="riverTableDrawer" class="fixed inset-y-0 right-0 w-96 max-w-[92vw] glass-panel z-50 transform translate-x-full transition-transform duration-300 flex flex-col shadow-2xl border-l border-slate-200/80 dark:border-white/10">
     <div class="p-3 border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between">
