@@ -263,8 +263,8 @@ window.routeRiverToRightPanel = function(feat, clickCoord = null) {
   // 初始化折线打断与修剪会话状态
   initRiverSplitSession(feat);
 
-  // 🌊 异步拉取当前河段 ECMWF GloFAS v4 (精准点击断面主槽吸附 + GRDC 实测分月偏差校正)
-  loadGlofasRiverTelemetry(feat, window._lastRiverClickCoord || null);
+  // 🌊 初始化当前河段 GloFAS v4 为“待点击加载”状态（不自动拉取，由用户显式触发）
+  resetGlofasRiverUI(feat, window._lastRiverClickCoord || null);
 };
 
 // 单条河流一键同步继承本级标准数据属性
@@ -310,6 +310,9 @@ function clearRiverSelection() {
     toggleRiverSplitMode(false);
   }
   currentSelectedRiver = null;
+  currentGlofasData = null;
+  currentGlofasClickCoord = null;
+  ++glofasFetchSeq;
   const map = window.digitalMap || digitalMap;
   if (map) {
     map.selectedRiver = null;
@@ -1711,7 +1714,52 @@ window.onGlofasRefStationChange = function(refVal) {
   }
 };
 
+function resetGlofasRiverUI(feat, clickCoord = null) {
+  ++glofasFetchSeq;
+  currentGlofasData = null;
+  currentGlofasRefGrdc = 'auto';
+  const coord = (clickCoord && isFinite(clickCoord.lat) && isFinite(clickCoord.lon))
+    ? clickCoord
+    : glofasExtractMidCoord(feat);
+  currentGlofasClickCoord = coord;
+
+  const map = window.digitalMap || (typeof digitalMap !== 'undefined' ? digitalMap : null);
+  if (map && map.glofasSampleMarker) {
+    map.glofasSampleMarker = null;
+    map.requestRender();
+  }
+
+  const idleBox = document.getElementById('glofasIdleBox');
+  const contentWrap = document.getElementById('glofasContentWrap');
+  const biasBar = document.getElementById('glofasBiasBar');
+  const btn = document.getElementById('btnTriggerGlofasLoad');
+  const coordTxt = document.getElementById('glofasIdleCoordTxt');
+  const chartContainer = document.getElementById('glofasRiverChart');
+
+  if (idleBox) idleBox.classList.remove('hidden');
+  if (contentWrap) contentWrap.classList.add('hidden');
+  if (biasBar) biasBar.classList.add('hidden');
+  if (chartContainer) chartContainer.innerHTML = '';
+  if (btn) btn.disabled = false;
+  if (coordTxt) {
+    coordTxt.innerText = coord
+      ? `${coord.lat.toFixed(3)}°N, ${coord.lon.toFixed(3)}°E`
+      : '--';
+  }
+}
+
+window.triggerGlofasRiverLoad = function() {
+  if (!currentSelectedRiver) return;
+  const coord = currentGlofasClickCoord || window._lastRiverClickCoord || glofasExtractMidCoord(currentSelectedRiver);
+  loadGlofasRiverTelemetry(currentSelectedRiver, coord);
+};
+
 async function loadGlofasRiverTelemetry(feat, clickCoord = null, refGrdcOverride = null) {
+  const idleBox = document.getElementById('glofasIdleBox');
+  const contentWrap = document.getElementById('glofasContentWrap');
+  if (idleBox) idleBox.classList.add('hidden');
+  if (contentWrap) contentWrap.classList.remove('hidden');
+
   const container = document.getElementById('glofasRiverChart');
   const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.innerText = v; };
   const coord = (clickCoord && isFinite(clickCoord.lat) && isFinite(clickCoord.lon))
@@ -1748,7 +1796,9 @@ async function loadGlofasRiverTelemetry(feat, clickCoord = null, refGrdcOverride
     if (mySeq !== glofasFetchSeq) return;
     console.warn('[GloFAS] 拉取失败:', e);
     setTxt('glofasMeanQ', '暂不可用');
-    if (container) container.innerHTML = '<div class="w-full h-full flex items-center justify-center text-[11px] text-slate-400">GloFAS 实时查询超时，请稍后重试</div>';
+    if (container) {
+      container.innerHTML = `<div class="w-full h-full flex flex-col items-center justify-center gap-1.5 text-[11px] text-slate-400"><span>GloFAS 实时查询超时，请稍后重试</span><button type="button" onclick="triggerGlofasRiverLoad()" class="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-semibold">🔄 重试加载</button></div>`;
+    }
   }
 }
 

@@ -1351,8 +1351,8 @@
 
   <!-- ================= 5. 响应式折叠引擎与高帧率科学绘图脚本 ================= -->
   <!-- ================= 5. 聚合前端业务控制器 (~35KB Gzip) 与微内核数字地图引擎 ================= -->
-  <script src="/api/ui_bundle.js?v=20261208_v40"></script>
-  <script type="module" src="src/main.js?v=20261208_v40"></script>
+  <script src="/api/ui_bundle.js?v=20261208_v41"></script>
+  <script type="module" src="src/main.js?v=20261208_v41"></script>
   <!-- ================= 6. 中亚水系属性总表检索抽屉 ================= -->
   <div id="riverTableDrawer" class="fixed inset-y-0 right-0 w-96 max-w-[92vw] glass-panel z-50 transform translate-x-full transition-transform duration-300 flex flex-col shadow-2xl border-l border-slate-200/80 dark:border-white/10">
     <div class="p-3 border-b border-slate-200/80 dark:border-white/10 flex items-center justify-between">
@@ -1600,10 +1600,26 @@
     <div id="riverActiveForm" class="p-3 space-y-2.5 text-xs overflow-y-auto no-scrollbar flex-1">
       <!-- 🌊 ECMWF GloFAS v4 (5km) 河段历史径流再分析 (1984–2026) 与未来90天洪旱预报模块 -->
       <div id="glofasRiverSection" class="space-y-2 pb-2.5 border-b border-slate-200/80 dark:border-white/10">
+        <!-- ⏸️ 默认未加载状态：由用户显式点击触发拉取与偏差校正 -->
+        <div id="glofasIdleBox" class="p-2.5 rounded-lg bg-blue-50/85 dark:bg-blue-900/20 border border-blue-200/80 dark:border-blue-500/25 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-bold text-blue-800 dark:text-blue-200">🌊 ECMWF GloFAS v4 径流与实测校正</span>
+            <span id="glofasIdleCoordTxt" class="text-[9.5px] font-mono text-slate-500 dark:text-slate-400">--</span>
+          </div>
+          <p class="text-[10px] text-slate-600 dark:text-slate-300 leading-relaxed">
+            已锁定当前河流断面，点击下方按钮后将执行 5km 主槽像元吸附、1984–2026 再分析拉取及 GRDC 实测站偏差校正。
+          </p>
+          <button type="button" id="btnTriggerGlofasLoad" onclick="triggerGlofasRiverLoad()" class="w-full py-1.5 px-2.5 rounded-lg bg-blue-600 hover:bg-blue-500 active:scale-[0.99] text-white text-[11px] font-semibold flex items-center justify-center gap-1.5 shadow-sm transition cursor-pointer">
+            <span>🌊 加载 GloFAS 径流与实测校正</span>
+          </button>
+        </div>
+
+        <!-- 📊 已触发加载后的完整数据与绘图容器（默认隐藏） -->
+        <div id="glofasContentWrap" class="hidden space-y-2">
         <div class="grid grid-cols-2 gap-1.5 text-[11px]">
           <div class="p-1.5 rounded-lg bg-blue-50/90 dark:bg-blue-900/25 border border-blue-200/80 dark:border-blue-500/25">
             <div class="text-[9px] text-slate-500 dark:text-slate-400">GloFAS 多年均流 / 年径流</div>
-            <div id="glofasMeanQ" class="font-mono font-bold text-blue-700 dark:text-blue-300 mt-0.5">加载中...</div>
+            <div id="glofasMeanQ" class="font-mono font-bold text-blue-700 dark:text-blue-300 mt-0.5">--</div>
           </div>
           <div class="p-1.5 rounded-lg bg-blue-50/90 dark:bg-blue-900/25 border border-blue-200/80 dark:border-blue-500/25">
             <div class="text-[9px] text-slate-500 dark:text-slate-400">径流年代际趋势 (1984–2026)</div>
@@ -1668,6 +1684,7 @@
         <div class="flex items-center justify-between gap-1.5 text-[10px]">
           <span class="text-slate-500 dark:text-slate-400 truncate">欧盟哥白尼 ECMWF GloFAS v4 河网再分析</span>
           <button type="button" onclick="exportCurrentGlofasData()" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-semibold shrink-0 transition shadow-sm" title="导出当前河段 GloFAS v4 历史径流与未来预报数据 (CSV)">📥 导出径流数据</button>
+        </div>
         </div>
       </div>
 
