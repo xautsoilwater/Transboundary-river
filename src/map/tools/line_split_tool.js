@@ -341,8 +341,63 @@ export const lineSplitToolMethods = {
 
   commitRiverSplitSession() {
     if (!this.riverSplitState) return null;
-    this.applySegmentsToFeatureGeometry();
     const feat = this.riverSplitState.feature;
+    const segments = this.riverSplitState.segments || [];
+
+    if (segments.length > 1 && feat && this.geoData?.rivers?.features) {
+      // 将每段拆分为独立的 LineString Feature，使各段拥有独立属性与编辑生命周期
+      const baseProps = feat.properties || {};
+      const baseId = baseProps.id || `RIV-${Date.now()}`;
+      const baseName = baseProps.name || '水系';
+
+      feat.geometry = {
+        type: 'LineString',
+        coordinates: segments[0].coords
+      };
+      feat.properties.length_km = this.calculateGeodesicLengthKm(feat);
+
+      const created = [];
+      for (let i = 1; i < segments.length; i++) {
+        const segCoords = segments[i].coords;
+        if (!segCoords || segCoords.length < 2) continue;
+        const propsCopy = JSON.parse(JSON.stringify(baseProps));
+        const randSuffix = Math.random().toString(36).slice(2, 6).toUpperCase();
+        propsCopy.id = `${baseId}-S${i + 1}-${randSuffix}`;
+        propsCopy.name = `${baseName} (${i + 1}段)`;
+        const newFeat = {
+          type: 'Feature',
+          properties: propsCopy,
+          geometry: {
+            type: 'LineString',
+            coordinates: segCoords
+          }
+        };
+        newFeat.properties.length_km = this.calculateGeodesicLengthKm(newFeat);
+        created.push(newFeat);
+      }
+
+      if (created.length > 0) {
+        const idx = this.geoData.rivers.features.indexOf(feat);
+        if (idx >= 0) {
+          this.geoData.rivers.features.splice(idx + 1, 0, ...created);
+        } else {
+          this.geoData.rivers.features.push(...created);
+        }
+        if (window.BASIN_GEODATA_BUNDLE?.river_network?.features && window.BASIN_GEODATA_BUNDLE.river_network.features !== this.geoData.rivers.features) {
+          const bIdx = window.BASIN_GEODATA_BUNDLE.river_network.features.indexOf(feat);
+          if (bIdx >= 0) {
+            window.BASIN_GEODATA_BUNDLE.river_network.features.splice(bIdx + 1, 0, ...created);
+          } else {
+            window.BASIN_GEODATA_BUNDLE.river_network.features.push(...created);
+          }
+        }
+      }
+      feat._lastSplitCount = 1 + created.length;
+    } else {
+      this.applySegmentsToFeatureGeometry();
+      if (feat) feat._lastSplitCount = 1;
+    }
+
     this.riverSplitState = null;
     this.isSplitMode = false;
     this.hoverSplitPoint = null;

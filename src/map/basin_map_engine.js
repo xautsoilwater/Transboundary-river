@@ -20,7 +20,7 @@ import { seismicPlayaLayerMethods } from './layers/seismic_playa_layer.js?v=2026
 import { transboundaryLayerMethods } from './layers/transboundary_layer.js?v=20261208_v32';
 import { topologyMergerMethods } from './geometry/topology_merger.js';
 import { curveSmootherMethods } from './geometry/curve_smoother.js';
-import { lineSplitToolMethods } from './tools/line_split_tool.js';
+import { lineSplitToolMethods } from './tools/line_split_tool.js?v=20261208_v35';
 import { nodeEditToolMethods } from './tools/node_edit_tool.js';
 import { waterStyleManagerMethods } from './tools/water_style_manager.js';
 

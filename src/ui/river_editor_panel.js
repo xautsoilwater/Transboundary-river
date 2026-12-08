@@ -1100,6 +1100,8 @@ function commitRiverSplit() {
 
   const feat = map.commitRiverSplitSession();
   if (feat) {
+    const splitCount = feat._lastSplitCount || 1;
+    delete feat._lastSplitCount;
     currentSplitState = null;
     toggleRiverSplitMode(false);
     renderSplitSegmentsList([]);
@@ -1108,8 +1110,12 @@ function commitRiverSplit() {
     document.getElementById('editRiverLength').value = feat.properties.length_km;
 
     // 持久化保存
-    persistRiversData(`修剪河流【${feat.properties.name || feat.properties.id}】`);
-    showToast(`🎉 成功保存矢量线段修剪成果！最新有效长度: ${feat.properties.length_km} km`, 'success');
+    persistRiversData(`拆分修剪河流【${feat.properties.name || feat.properties.id}】`);
+    if (splitCount > 1) {
+      showToast(`🎉 已将河流拆分为 ${splitCount} 条独立水系线段，现可分别点击各自编辑属性！`, 'success');
+    } else {
+      showToast(`🎉 成功保存矢量线段修剪成果！最新有效长度: ${feat.properties.length_km} km`, 'success');
+    }
     buildRiverTableList();
   }
 }
