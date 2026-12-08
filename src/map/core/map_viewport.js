@@ -100,6 +100,9 @@ export class BasinDigitalMapCore {
       waterQuality: null,
       earthquakes: null,
       playas: null,
+      transboundaryBasins: null,
+      transboundaryAquifers: null,
+      proposedDams: null,
       irrigation: null,
       aralSea: null,
       lakes: null,
@@ -145,6 +148,9 @@ export class BasinDigitalMapCore {
       waterQuality: true,
       earthquakes: true,
       playas: true,
+      transboundaryBasins: true,
+      transboundaryAquifers: false,
+      proposedDams: true,
       aralSea: false
     };
 
@@ -1143,6 +1149,46 @@ export class BasinDigitalMapCore {
       }
     }
 
+    // 3.6 拾取跨界规划大坝点位 (OSU TFDD 2021)
+    if (!picked && this.geoData.proposedDams && this.layers.proposedDams && typeof this.pickProposedDam === 'function') {
+      const pdHit = this.pickProposedDam(mx, my);
+      if (pdHit) {
+        this.selectedTransboundary = pdHit;
+        this.requestRender();
+        if (window.openTransboundaryInspector) {
+          const rect = this.canvas ? this.canvas.getBoundingClientRect() : { left: 0, top: 0 };
+          window.openTransboundaryInspector(pdHit, rect.left + mx, rect.top + my);
+        }
+        return;
+      }
+    }
+
+    // 3.7 拾取跨界含水层 (IGRAC 2025) 或跨界流域 (TFDD 2024)
+    if (!picked && this.geoData.transboundaryAquifers && this.layers.transboundaryAquifers && typeof this.pickTransboundaryAquifer === 'function') {
+      const aqHit = this.pickTransboundaryAquifer(mx, my);
+      if (aqHit) {
+        this.selectedTransboundary = aqHit;
+        this.requestRender();
+        if (window.openTransboundaryInspector) {
+          const rect = this.canvas ? this.canvas.getBoundingClientRect() : { left: 0, top: 0 };
+          window.openTransboundaryInspector(aqHit, rect.left + mx, rect.top + my);
+        }
+        return;
+      }
+    }
+    if (!picked && this.geoData.transboundaryBasins && this.layers.transboundaryBasins && typeof this.pickTransboundaryBasin === 'function') {
+      const tbHit = this.pickTransboundaryBasin(mx, my);
+      if (tbHit) {
+        this.selectedTransboundary = tbHit;
+        this.requestRender();
+        if (window.openTransboundaryInspector) {
+          const rect = this.canvas ? this.canvas.getBoundingClientRect() : { left: 0, top: 0 };
+          window.openTransboundaryInspector(tbHit, rect.left + mx, rect.top + my);
+        }
+        return;
+      }
+    }
+
     // 4. 🌟 核心要求 2：点击空白位置，所有选中的信息都彻底取消选中！
     if (!picked) {
       // 🌟 核心防守 1：若处于显式框选模式下且已选中河流，点击空白绝不取消河流本身！
@@ -1286,6 +1332,10 @@ export class BasinDigitalMapCore {
     // 7.1.8 跨界子流域体系多边形 (阿姆河、锡尔河、楚河等专属分水岭)
     if (this.layers.subBasins) this.drawSubBasins();
 
+    // 7.1.8b 🌍 全球国际跨界河流流域边界 (OSU TFDD 2024) & 跨界含水层 (IGRAC 2025)
+    if (this.layers.transboundaryBasins && typeof this.drawTransboundaryBasins === 'function') this.drawTransboundaryBasins();
+    if (this.layers.transboundaryAquifers && typeof this.drawTransboundaryAquifers === 'function') this.drawTransboundaryAquifers();
+
     // 7.1.9 中亚五国法定国界线
     if (this.layers.countries) this.drawCountries();
 
@@ -1318,6 +1368,9 @@ export class BasinDigitalMapCore {
 
     // 7.7.0 🏗️ 联合国 FAO 亚洲/中亚官方水坝点位图层
     if (this.layers.faoDams && typeof this.drawFaoDams === 'function') this.drawFaoDams();
+
+    // 7.7.0a 🔶 OSU TFDD 跨界河流规划与在建水电大坝
+    if (this.layers.proposedDams && typeof this.drawProposedDams === 'function') this.drawProposedDams();
 
     // 7.7.0b ⚡ 全球水电站矢量图层 (WRI)
     if (this.layers.hydropower && typeof this.drawHydropower === 'function') this.drawHydropower();

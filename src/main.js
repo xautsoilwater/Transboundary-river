@@ -11,7 +11,7 @@ import {
 } from './core/water_store.js';
 import { StorageService } from './core/storage_service.js';
 import { userStateSync } from './core/user_state_sync.js';
-import { BasinDigitalMap } from './map/basin_map_engine.js?v=20261207_v30';
+import { BasinDigitalMap } from './map/basin_map_engine.js?v=20261208_v31';
 
 // 挂载全局核心服务与地图引擎构造函数
 window.wefeEventBus = globalEventBus;

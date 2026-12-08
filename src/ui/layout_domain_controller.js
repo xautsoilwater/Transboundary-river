@@ -412,6 +412,9 @@ function applyCloudUserStateToApp(cloudState, map) {
       waterQuality: 'layerWaterQuality',
       earthquakes: 'layerEarthquakes',
       playas: 'layerPlayas',
+      transboundaryBasins: 'layerTransboundaryBasins',
+      transboundaryAquifers: 'layerTransboundaryAquifers',
+      proposedDams: 'layerProposedDams',
       aralSea: 'layerAralSea',
       riverLabels: 'layerRiverLabels',
       countryLabels: 'layerCountryLabels'
@@ -677,6 +680,26 @@ async function initMapEngine() {
     .then(fc => {
       if (fc && Array.isArray(fc.features)) {
         digitalMap.geoData.playas = fc;
+        digitalMap.requestRender();
+      }
+    })
+    .catch(() => {});
+
+  // 异步拉取 OSU TFDD 全球跨界河流流域 (313 处) 与规划大坝 (1,827 座)
+  fetch('data/transboundary_basins.geojson?v=20261208_v31')
+    .then(r => r.ok ? r.json() : null)
+    .then(fc => {
+      if (fc && Array.isArray(fc.features)) {
+        digitalMap.geoData.transboundaryBasins = fc;
+        digitalMap.requestRender();
+      }
+    })
+    .catch(() => {});
+  fetch('data/transboundary_proposed_dams.geojson?v=20261208_v31')
+    .then(r => r.ok ? r.json() : null)
+    .then(fc => {
+      if (fc && Array.isArray(fc.features)) {
+        digitalMap.geoData.proposedDams = fc;
         digitalMap.requestRender();
       }
     })

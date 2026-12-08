@@ -1018,6 +1018,54 @@ function toggleMapLayer(layer) {
         .catch(() => {});
     }
   }
+  if (layer === 'transboundaryBasins') {
+    digitalMap.layers.transboundaryBasins = isVisible;
+    if (isVisible && !digitalMap.geoData.transboundaryBasins) {
+      fetch('data/transboundary_basins.geojson?v=20261208_v31')
+        .then(res => res.ok ? res.json() : null)
+        .then(data => {
+          if (data && Array.isArray(data.features)) {
+            digitalMap.geoData.transboundaryBasins = data;
+            digitalMap.requestRender();
+          }
+        })
+        .catch(() => {});
+    } else if (!isVisible && typeof closeTransboundaryInspector === 'function') {
+      closeTransboundaryInspector();
+    }
+  }
+  if (layer === 'transboundaryAquifers') {
+    digitalMap.layers.transboundaryAquifers = isVisible;
+    if (isVisible && !digitalMap.geoData.transboundaryAquifers) {
+      fetch('data/transboundary_aquifers.geojson?v=20261208_v31')
+        .then(res => res.ok ? res.json() : null)
+        .then(data => {
+          if (data && Array.isArray(data.features)) {
+            digitalMap.geoData.transboundaryAquifers = data;
+            digitalMap.requestRender();
+          }
+        })
+        .catch(() => {});
+    } else if (!isVisible && typeof closeTransboundaryInspector === 'function') {
+      closeTransboundaryInspector();
+    }
+  }
+  if (layer === 'proposedDams') {
+    digitalMap.layers.proposedDams = isVisible;
+    if (isVisible && !digitalMap.geoData.proposedDams) {
+      fetch('data/transboundary_proposed_dams.geojson?v=20261208_v31')
+        .then(res => res.ok ? res.json() : null)
+        .then(data => {
+          if (data && Array.isArray(data.features)) {
+            digitalMap.geoData.proposedDams = data;
+            digitalMap.requestRender();
+          }
+        })
+        .catch(() => {});
+    } else if (!isVisible && typeof closeTransboundaryInspector === 'function') {
+      closeTransboundaryInspector();
+    }
+  }
   digitalMap.requestRender();
   window.WEFEUserStateSync?.scheduleSave({ layers: { ...digitalMap.layers } });
 }
@@ -2706,6 +2754,8 @@ if (typeof window !== 'undefined') {
   window.openActiveRasterSettings = openActiveRasterSettings;
   window.openRasterInfoModal = openRasterInfoModal;
   window.closeRasterInfoModal = closeRasterInfoModal;
+  window.openTransboundaryInspector = openTransboundaryInspector;
+  window.closeTransboundaryInspector = closeTransboundaryInspector;
   window.openFaoDamInspector = openFaoDamInspector;
   window.closeFaoDamInspector = closeFaoDamInspector;
   window.centerOnCurrentFaoDam = centerOnCurrentFaoDam;
@@ -2762,6 +2812,70 @@ function openRasterInfoModal(fieldKey) {
     };
   }
   modal.classList.remove('hidden');
+}
+
+let _tbDragInit = false;
+
+function closeTransboundaryInspector() {
+  const box = document.getElementById('transboundaryInspectorBox');
+  if (box) box.classList.add('hidden');
+  if (digitalMap && digitalMap.selectedTransboundary) {
+    digitalMap.selectedTransboundary = null;
+    digitalMap.requestRender();
+  }
+}
+
+function openTransboundaryInspector(feat, anchorX = null, anchorY = null) {
+  const box = document.getElementById('transboundaryInspectorBox');
+  if (!box || !feat) return;
+  const header = document.getElementById('tbInspectorHeader');
+  if (!_tbDragInit && header) {
+    _tbDragInit = true;
+    _attachPanelDrag(box, header, closeTransboundaryInspector);
+  }
+  const p = feat.properties || {};
+  const kind = feat._tbKind || 'basin';
+  const setTxt = (id, v) => {
+    const el = document.getElementById(id);
+    if (el) el.innerText = v;
+  };
+
+  let lon = 0, lat = 0;
+  if (kind === 'proposedDam') {
+    const c = feat.geometry?.coordinates || [0, 0];
+    lon = Number(c[0] || 0); lat = Number(c[1] || 0);
+    setTxt('tbTitle', p.name || '跨界规划大坝');
+    setTxt('tbSubtitle', `🔶 跨界规划/在建水电大坝 · ${p.status || 'Planned'}`);
+    setTxt('tbRow1Label', '所属跨界流域'); setTxt('tbRow1Val', p.basin || '--');
+    setTxt('tbRow2Label', '所在国家 / 河流'); setTxt('tbRow2Val', `${p.country || '--'} · ${p.river || '--'}`);
+    setTxt('tbRow3Label', '规划装机容量'); setTxt('tbRow3Val', p.mw ? `${Number(p.mw).toLocaleString()} MW` : '未公布');
+    setTxt('tbRow4Label', '建设状态'); setTxt('tbRow4Val', p.status || 'Planned');
+    setTxt('tbRow5Label', '坐标位置'); setTxt('tbRow5Val', `${lon.toFixed(3)}°E, ${lat.toFixed(3)}°N`);
+  } else if (kind === 'aquifer') {
+    const c = p.centroid || [0, 0];
+    lon = Number(c[0] || 0); lat = Number(c[1] || 0);
+    setTxt('tbTitle', p.name || '全球跨界含水层');
+    setTxt('tbSubtitle', `🫧 跨界含水层 (${p.code || '--'}) · ${p.region || ''}`);
+    setTxt('tbRow1Label', '共享国家'); setTxt('tbRow1Val', p.countries || '--');
+    setTxt('tbRow2Label', '含水层类型'); setTxt('tbRow2Val', `${p.aq_type || '--'} (${p.aq_system || '--'})`);
+    setTxt('tbRow3Label', '主要岩性'); setTxt('tbRow3Val', p.lithology || '--');
+    setTxt('tbRow4Label', 'SDG 6.5.2 报告'); setTxt('tbRow4Val', p.report_sdg || '--');
+    setTxt('tbRow5Label', '参考资料'); setTxt('tbRow5Val', p.ref || '--');
+  } else {
+    const c = p.centroid || [0, 0];
+    lon = Number(c[0] || 0); lat = Number(c[1] || 0);
+    setTxt('tbTitle', `${p.name || '国际跨界流域'} (${p.bcode || '--'})`);
+    setTxt('tbSubtitle', `🌍 国际跨界河流流域 · ${p.num_riparians || '--'} 个沿岸国`);
+    setTxt('tbRow1Label', '沿岸国家'); setTxt('tbRow1Val', p.riparian_countries || '--');
+    setTxt('tbRow2Label', '水条约 / RBO 机构'); setTxt('tbRow2Val', `${p.treaty_count ?? 0} 项条约 · ${p.rbo_count ?? 0} 个 RBO`);
+    setTxt('tbRow3Label', '已有 / 规划大坝'); setTxt('tbRow3Val', `已有 ${p.dams_exist ?? '--'} 座 · 规划 ${p.dams_planned ?? '--'} 座`);
+    setTxt('tbRow4Label', '水政治紧张度 / 流域面积'); setTxt('tbRow4Val', `等级 ${p.hydropol_tension || '--'} · ${p.area_km2 ? Number(p.area_km2).toLocaleString() + ' km²' : '--'}`);
+    setTxt('tbRow5Label', '2022 人口 / 径流'); setTxt('tbRow5Val', `${p.pop_2022 ? (Number(p.pop_2022)/1e6).toFixed(2) + ' 百万' : '--'} · 年径流 ${p.runoff || '--'}`);
+  }
+  setTxt('tbSourceFooter', `${p.year || ''} · ${p.source || ''}`);
+
+  box.classList.remove('hidden');
+  _positionPopoverNearAnchor(box, anchorX, anchorY, lon, lat);
 }
 
 // =========================================================================
