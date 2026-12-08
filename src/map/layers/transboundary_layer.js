@@ -51,6 +51,8 @@ export const transboundaryLayerMethods = {
 
     const ctx = this.ctx;
     ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
     for (const feat of fc.features) {
       const geom = feat.geometry;
       if (!geom) continue;
@@ -104,6 +106,8 @@ export const transboundaryLayerMethods = {
 
     const ctx = this.ctx;
     ctx.save();
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
     for (const feat of fc.features) {
       const geom = feat.geometry;
       if (!geom) continue;

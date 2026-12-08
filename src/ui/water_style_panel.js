@@ -1037,7 +1037,7 @@ function toggleMapLayer(layer) {
   if (layer === 'transboundaryAquifers') {
     digitalMap.layers.transboundaryAquifers = isVisible;
     if (isVisible && !digitalMap.geoData.transboundaryAquifers) {
-      fetch('data/transboundary_aquifers.geojson?v=20261208_v32')
+      fetch('data/transboundary_aquifers.geojson?v=20261208_v38')
         .then(res => res.ok ? res.json() : null)
         .then(data => {
           if (data && Array.isArray(data.features)) {

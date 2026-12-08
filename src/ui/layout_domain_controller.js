@@ -691,7 +691,7 @@ async function initMapEngine() {
     .catch(() => {});
 
   // 异步拉取 OSU TFDD 全球跨界河流流域 (313 处)
-  fetch('data/transboundary_basins.geojson?v=20261208_v32')
+  fetch('data/transboundary_basins.geojson?v=20261208_v38')
     .then(r => r.ok ? r.json() : null)
     .then(fc => {
       if (fc && Array.isArray(fc.features)) {

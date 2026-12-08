@@ -17,7 +17,7 @@ import { glacierLayerMethods } from './layers/glacier_layer.js?v=20261207_v14';
 import { renewableLayerMethods } from './layers/renewable_layer.js?v=20261207_v13';
 import { waterQualityLayerMethods } from './layers/water_quality_layer.js?v=20261207_v22';
 import { seismicPlayaLayerMethods } from './layers/seismic_playa_layer.js?v=20261207_v16';
-import { transboundaryLayerMethods } from './layers/transboundary_layer.js?v=20261208_v32';
+import { transboundaryLayerMethods } from './layers/transboundary_layer.js?v=20261208_v38';
 import { topologyMergerMethods } from './geometry/topology_merger.js';
 import { curveSmootherMethods } from './geometry/curve_smoother.js';
 import { lineSplitToolMethods } from './tools/line_split_tool.js?v=20261208_v35';

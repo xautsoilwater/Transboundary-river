@@ -43,18 +43,47 @@ def _haversine_km(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
     return 2 * r * math.asin(math.sqrt(min(1.0, a)))
 
 
-def _simplify_ring(ring: List[List[float]], max_pts: int = 120) -> List[List[float]]:
-    if len(ring) <= max_pts:
-        return [[round(p[0], 3), round(p[1], 3)] for p in ring]
-    step = max(1, len(ring) // max_pts)
-    out = [[round(ring[i][0], 3), round(ring[i][1], 3)] for i in range(0, len(ring), step)]
-    last = [round(ring[-1][0], 3), round(ring[-1][1], 3)]
-    if out[-1] != last:
-        out.append(last)
+def _simplify_ring(ring: List[List[float]], eps: float = 0.005) -> List[List[float]]:
+    """使用 Douglas-Peucker 算法按几何偏离容差保真抽稀，保留所有关键转折点。"""
+    if len(ring) <= 6:
+        return [[round(p[0], 4), round(p[1], 4)] for p in ring]
+    keep = [False] * len(ring)
+    keep[0] = True
+    keep[-1] = True
+    stack = [(0, len(ring) - 1)]
+    eps2 = eps * eps
+    while stack:
+        s, e = stack.pop()
+        if e - s <= 1:
+            continue
+        x1, y1 = ring[s][0], ring[s][1]
+        x2, y2 = ring[e][0], ring[e][1]
+        dx, dy = x2 - x1, y2 - y1
+        len2 = dx * dx + dy * dy
+        max_d2 = -1.0
+        idx = -1
+        for i in range(s + 1, e):
+            px, py = ring[i][0], ring[i][1]
+            if len2 == 0:
+                d2 = (px - x1) ** 2 + (py - y1) ** 2
+            else:
+                t = max(0.0, min(1.0, ((px - x1) * dx + (py - y1) * dy) / len2))
+                qx, qy = x1 + t * dx, y1 + t * dy
+                d2 = (px - qx) ** 2 + (py - qy) ** 2
+            if d2 > max_d2:
+                max_d2 = d2
+                idx = i
+        if max_d2 > eps2 and idx != -1:
+            keep[idx] = True
+            stack.append((s, idx))
+            stack.append((idx, e))
+    out = [[round(ring[i][0], 4), round(ring[i][1], 4)] for i in range(len(ring)) if keep[i]]
+    if len(out) < 4:
+        return [[round(p[0], 4), round(p[1], 4)] for p in ring[:4]]
     return out
 
 
-def _simplify_geom(geom: dict, max_pts: int = 120) -> Any:
+def _simplify_geom(geom: dict, eps: float = 0.005) -> Any:
     if not geom:
         return None
     gt = geom.get("type")
@@ -62,12 +91,12 @@ def _simplify_geom(geom: dict, max_pts: int = 120) -> Any:
     if not coords:
         return None
     if gt == "Polygon":
-        rings = [_simplify_ring(r, max_pts) for r in coords if len(r) >= 4]
+        rings = [_simplify_ring(r, eps) for r in coords if len(r) >= 4]
         return {"type": "Polygon", "coordinates": rings} if rings else None
     if gt == "MultiPolygon":
         polys = []
         for poly in coords:
-            rings = [_simplify_ring(r, max_pts) for r in poly if len(r) >= 4]
+            rings = [_simplify_ring(r, eps) for r in poly if len(r) >= 4]
             if rings:
                 polys.append(rings)
         return {"type": "MultiPolygon", "coordinates": polys} if polys else None
@@ -93,7 +122,7 @@ def build_tfdd_basins() -> None:
     src = json.loads((RAW / "tfdd_basins.geojson").read_text(encoding="utf-8"))
     out_feats = []
     for f in src.get("features", []):
-        geom = _simplify_geom(f.get("geometry"), max_pts=90)
+        geom = _simplify_geom(f.get("geometry"), eps=0.005)
         if not geom:
             continue
         p = f.get("properties") or {}
@@ -130,7 +159,7 @@ def build_igrac_aquifers() -> None:
     src = json.loads((RAW / "igrac_tba_2025.geojson").read_text(encoding="utf-8"))
     out_feats = []
     for f in src.get("features", []):
-        geom = _simplify_geom(f.get("geometry"), max_pts=80)
+        geom = _simplify_geom(f.get("geometry"), eps=0.003)
         if not geom:
             continue
         p = f.get("properties") or {}
