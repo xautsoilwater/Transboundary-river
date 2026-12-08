@@ -170,50 +170,57 @@ export const riverLayerMethods = {
         // 视口外剔除
         if (maxX < 0 || minX > this.width || maxY < 0 || minY > this.height) return;
 
-        // 🌟 选中状态外围指示光晕 (紧凑晶莹双轨，仅外溢 1.2px，绝对不改变整体粗细感知)
+        // 🌟 选中状态高反差指示：外层橙红光晕 + 紧贴纯白高对比轮廓 + 烈焰橙红高亮主线
+        const renderWidth = isSelected ? Math.max(width, 3.0) : width;
+        const renderColor = isSelected ? '#F97316' : color;
+
         if (isSelected) {
           this.ctx.save();
           this.ctx.beginPath();
           screenPts.forEach((pt, idx) => {
             idx === 0 ? this.ctx.moveTo(pt.x, pt.y) : this.ctx.lineTo(pt.x, pt.y);
           });
-          this.ctx.strokeStyle = 'rgba(255, 255, 255, 0.75)';
-          this.ctx.lineWidth = width + 2.0;
           this.ctx.lineCap = 'round';
           this.ctx.lineJoin = 'round';
+          this.ctx.strokeStyle = 'rgba(249, 115, 22, 0.36)';
+          this.ctx.lineWidth = renderWidth + 7.5;
+          this.ctx.stroke();
+
+          this.ctx.strokeStyle = '#FFFFFF';
+          this.ctx.lineWidth = renderWidth + 3.5;
           this.ctx.stroke();
           this.ctx.restore();
-
-          // 若多选数量大于1，在线段中点绘制序号徽章
-          if (this.selectedRivers && this.selectedRivers.length > 1 && multiIdx !== -1 && screenPts.length >= 2) {
-            const midPt = screenPts[Math.floor(screenPts.length / 2)];
-            this.ctx.save();
-            this.ctx.beginPath();
-            this.ctx.arc(midPt.x, midPt.y, 10, 0, Math.PI * 2);
-            this.ctx.fillStyle = '#F59E0B';
-            this.ctx.strokeStyle = '#FFFFFF';
-            this.ctx.lineWidth = 2;
-            this.ctx.fill();
-            this.ctx.stroke();
-            this.ctx.font = 'bold 10px Inter, sans-serif';
-            this.ctx.fillStyle = '#FFFFFF';
-            this.ctx.textAlign = 'center';
-            this.ctx.textBaseline = 'middle';
-            this.ctx.fillText(String(multiIdx + 1), midPt.x, midPt.y);
-            this.ctx.restore();
-          }
         }
 
-        // 🌟 主流线：100% 纯正物理宽度与真实色彩实心绘制！
+        // 🌟 主流线（未选中按真实宽度与色彩，选中态切换为高反差烈焰橙红 #F97316）
         this.ctx.beginPath();
         screenPts.forEach((pt, idx) => {
           idx === 0 ? this.ctx.moveTo(pt.x, pt.y) : this.ctx.lineTo(pt.x, pt.y);
         });
-        this.ctx.strokeStyle = color;
-        this.ctx.lineWidth = width;
+        this.ctx.strokeStyle = renderColor;
+        this.ctx.lineWidth = renderWidth;
         this.ctx.lineCap = 'round';
         this.ctx.lineJoin = 'round';
         this.ctx.stroke();
+
+        // 若多选数量大于1，在主线之上绘制序号徽章（避免河道线穿过遮挡数字）
+        if (isSelected && this.selectedRivers && this.selectedRivers.length > 1 && multiIdx !== -1 && screenPts.length >= 2) {
+          const midPt = screenPts[Math.floor(screenPts.length / 2)];
+          this.ctx.save();
+          this.ctx.beginPath();
+          this.ctx.arc(midPt.x, midPt.y, 10, 0, Math.PI * 2);
+          this.ctx.fillStyle = '#EA580C';
+          this.ctx.strokeStyle = '#FFFFFF';
+          this.ctx.lineWidth = 2;
+          this.ctx.fill();
+          this.ctx.stroke();
+          this.ctx.font = 'bold 10px Inter, sans-serif';
+          this.ctx.fillStyle = '#FFFFFF';
+          this.ctx.textAlign = 'center';
+          this.ctx.textBaseline = 'middle';
+          this.ctx.fillText(String(multiIdx + 1), midPt.x, midPt.y);
+          this.ctx.restore();
+        }
       });
     });
 
