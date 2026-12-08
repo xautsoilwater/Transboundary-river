@@ -7,11 +7,14 @@ ECMWF GloFAS v4 (Open-Meteo Flood API) 精准河段采样与 GRDC 实测约束�
 3. 基于共同重叠期执行分月比例 + 方差保持偏差校正 (Seasonal Bias Correction / QM)，
    并透明输出校正前后的真实统计评估指标 (NSE, R², PBIAS%)。
 """
-import concurrent.futures
 import datetime
+import glob
 import json
 import math
 import os
+import re
+import time
+import urllib.error
 import urllib.request
 from collections import defaultdict
 from typing import Any, Dict, List, Optional, Tuple
@@ -26,10 +29,33 @@ def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     return 2.0 * r * math.asin(min(1.0, math.sqrt(a)))
 
 
-def _fetch_json(url: str, timeout: int = 22) -> Any:
-    req = urllib.request.Request(url, headers={"User-Agent": "WEFE-DSS/2.1"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:
-        return json.loads(resp.read().decode("utf-8"))
+def _fetch_json(url: str, timeout: int = 22, retries: int = 3) -> Any:
+    last_err: Optional[Exception] = None
+    for attempt in range(retries + 1):
+        req = urllib.request.Request(url, headers={"User-Agent": "WEFE-DSS/2.1"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                return json.loads(resp.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            last_err = e
+            if e.code in (429, 500, 502, 503, 504) and attempt < retries:
+                retry_after = e.headers.get("Retry-After") if e.headers else None
+                try:
+                    wait_s = min(6.0, float(retry_after)) if retry_after else (1.2 * (2 ** attempt))
+                except ValueError:
+                    wait_s = 1.2 * (2 ** attempt)
+                time.sleep(wait_s)
+                continue
+            raise
+        except (urllib.error.URLError, TimeoutError) as e:
+            last_err = e
+            if attempt < retries:
+                time.sleep(1.0 * (attempt + 1))
+                continue
+            raise
+    if last_err:
+        raise last_err
+    raise RuntimeError("Unexpected fetch failure")
 
 
 def snap_to_main_channel(lat: float, lon: float) -> Tuple[float, float, float]:
@@ -38,8 +64,8 @@ def snap_to_main_channel(lat: float, lon: float) -> Tuple[float, float, float]:
     自动吸附到汇流量最大的主河道像元，避免粗栅格落入岸边旱坡导致流量骤降。
     返回 (snapped_lat, snapped_lon, offset_km)。
     """
-    base_lat = round(round(lat / 0.05) * 0.05, 2)
-    base_lon = round(round(lon / 0.05) * 0.05, 2)
+    base_lat = round((math.floor(lat / 0.05) + 0.5) * 0.05, 3)
+    base_lon = round((math.floor(lon / 0.05) + 0.5) * 0.05, 3)
     pts = [
         (round(base_lat + dy, 3), round(base_lon + dx, 3))
         for dy in (-0.05, 0.0, 0.05)
@@ -384,6 +410,128 @@ def _apply_grdc_bias_correction(
     }, public_cands
 
 
+def _build_glofas_raw_payload(
+    d_hist: Dict[str, Any],
+    d_fcst: Dict[str, Any],
+    glat: float,
+    glon: float,
+    today_str: str,
+) -> Dict[str, Any]:
+    h_times = d_hist.get("daily", {}).get("time", [])
+    h_qs = d_hist.get("daily", {}).get("river_discharge", [])
+    by_year = defaultdict(list)
+    by_ym = defaultdict(list)
+    by_mon = defaultdict(list)
+    valid_all = []
+    for t_str, q_val in zip(h_times, h_qs):
+        if q_val is None:
+            continue
+        qv = float(q_val)
+        yr = int(t_str[:4])
+        mo = int(t_str[5:7])
+        ym = t_str[:7]
+        by_year[yr].append(qv)
+        by_ym[ym].append((mo, qv))
+        by_mon[mo].append(qv)
+        valid_all.append(qv)
+
+    annual_raw = [
+        {"year": yr, "obs_q": round(sum(vs) / len(vs), 3)}
+        for yr, vs in sorted(by_year.items())
+        if len(vs) >= 60
+    ]
+    all_yms = sorted(by_ym.keys())
+    monthly_raw = [
+        {
+            "date": ym,
+            "month": by_ym[ym][0][0],
+            "q": round(sum(x[1] for x in by_ym[ym]) / len(by_ym[ym]), 3),
+        }
+        for ym in all_yms[-180:]
+    ]
+    clim_raw = [
+        {"month": m, "mean_q": round(sum(by_mon[m]) / len(by_mon[m]), 3)}
+        for m in range(1, 13)
+        if by_mon[m]
+    ]
+
+    trend_decade = 0.0
+    if len(annual_raw) >= 5:
+        xs = [r["year"] for r in annual_raw]
+        ys = [r["obs_q"] for r in annual_raw]
+        mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
+        den = sum((x - mx) ** 2 for x in xs)
+        if den > 0:
+            trend_decade = round((sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / den) * 10.0, 3)
+
+    f_daily = d_fcst.get("daily", {})
+    f_times = f_daily.get("time", [])
+    f_q = f_daily.get("river_discharge", [])
+    f_p25 = f_daily.get("river_discharge_p25", [])
+    f_p75 = f_daily.get("river_discharge_p75", [])
+    fcst_raw = []
+    for idx, dt_s in enumerate(f_times):
+        qv = f_q[idx] if idx < len(f_q) else None
+        if qv is None:
+            continue
+        fcst_raw.append({
+            "date": dt_s,
+            "q": round(float(qv), 3),
+            "p25": round(float(f_p25[idx]), 3) if idx < len(f_p25) and f_p25[idx] is not None else None,
+            "p75": round(float(f_p75[idx]), 3) if idx < len(f_p75) and f_p75[idx] is not None else None,
+        })
+
+    return {
+        "source": "ECMWF GloFAS v4 (Open-Meteo Flood API)",
+        "fetched_date": today_str,
+        "grid_lat": d_hist.get("latitude", glat),
+        "grid_lon": d_hist.get("longitude", glon),
+        "elevation_m": d_hist.get("elevation"),
+        "start_year": annual_raw[0]["year"] if annual_raw else None,
+        "end_year": annual_raw[-1]["year"] if annual_raw else None,
+        "valid_years": len(annual_raw),
+        "mean_q": round(sum(valid_all) / len(valid_all), 3) if valid_all else 0.0,
+        "trend_per_decade": trend_decade,
+        "annual_series": annual_raw,
+        "monthly_recent": monthly_raw,
+        "monthly_climatology": clim_raw,
+        "forecast_series": fcst_raw,
+    }
+
+
+def _find_nearby_cached_glofas(
+    cache_dir: str,
+    lat: float,
+    lon: float,
+    max_km: float = 8.0,
+    today_only: Optional[str] = None,
+) -> Optional[Tuple[float, float, float, Dict[str, Any]]]:
+    """在本地 glofas_cache 中检索邻近主槽缓存像元（优先当日缓存、主槽流量最大者）。"""
+    candidates: List[Tuple[float, float, float, float, Dict[str, Any]]] = []
+    for fp in glob.glob(os.path.join(cache_dir, "glofas_raw_*.json")):
+        m = re.search(r"glofas_raw_([-\d.]+)_([-\d.]+)\.json$", fp)
+        if not m:
+            continue
+        clat, clon = float(m.group(1)), float(m.group(2))
+        dist = _haversine_km(lat, lon, clat, clon)
+        if dist > max_km:
+            continue
+        try:
+            with open(fp, "r", encoding="utf-8") as cf:
+                payload = json.load(cf)
+            if today_only and payload.get("fetched_date") != today_only:
+                continue
+            mean_q = float(payload.get("mean_q") or 0.0)
+            candidates.append((mean_q, -dist, clat, clon, payload))
+        except Exception:
+            continue
+    if not candidates:
+        return None
+    candidates.sort(reverse=True)
+    _, neg_dist, clat, clon, payload = candidates[0]
+    return clat, clon, round(-neg_dist, 2), payload
+
+
 def query_glofas_with_correction(
     data_dir: str,
     lat: float,
@@ -397,25 +545,34 @@ def query_glofas_with_correction(
     os.makedirs(cache_dir, exist_ok=True)
     today_str = datetime.date.today().isoformat()
 
-    # 1. 吸附到 3x3 邻域主河道像元
-    if snap:
-        glat, glon, snap_offset_km = snap_to_main_channel(lat, lon)
-    else:
-        glat = round(round(lat / 0.05) * 0.05, 2)
-        glon = round(round(lon / 0.05) * 0.05, 2)
-        snap_offset_km = 0.0
-
-    # 仅缓存原始 GloFAS 数据，确保更换参考站或新入库测站实时毫秒级重算
-    cache_file = os.path.join(cache_dir, f"glofas_raw_{glat:.3f}_{glon:.3f}.json")
     raw_payload = None
-    if os.path.exists(cache_file):
-        try:
-            with open(cache_file, "r", encoding="utf-8") as cf:
-                cached = json.load(cf)
-            if cached.get("fetched_date") == today_str:
-                raw_payload = cached
-        except Exception:
-            raw_payload = None
+    stale_payload = None
+
+    # 0. 优先零配额命中本地 8km 邻域当日缓存（避免重复触发 Open-Meteo 429 限流）
+    nearby_today = _find_nearby_cached_glofas(cache_dir, lat, lon, max_km=8.0, today_only=today_str)
+    if nearby_today is not None:
+        glat, glon, snap_offset_km, raw_payload = nearby_today
+    else:
+        # 1. 吸附到 3x3 邻域主河道像元
+        if snap:
+            glat, glon, snap_offset_km = snap_to_main_channel(lat, lon)
+        else:
+            glat = round((math.floor(lat / 0.05) + 0.5) * 0.05, 3)
+            glon = round((math.floor(lon / 0.05) + 0.05) * 0.05, 3)
+            snap_offset_km = 0.0
+
+        # 仅缓存原始 GloFAS 数据，确保更换参考站或新入库测站实时毫秒级重算
+        cache_file = os.path.join(cache_dir, f"glofas_raw_{glat:.3f}_{glon:.3f}.json")
+        if os.path.exists(cache_file):
+            try:
+                with open(cache_file, "r", encoding="utf-8") as cf:
+                    cached = json.load(cf)
+                if cached.get("fetched_date") == today_str:
+                    raw_payload = cached
+                else:
+                    stale_payload = cached
+            except Exception:
+                raw_payload = None
 
     if raw_payload is None:
         u_hist = (
@@ -427,94 +584,29 @@ def query_glofas_with_correction(
             f"latitude={glat}&longitude={glon}&daily=river_discharge,river_discharge_p25,river_discharge_p75&past_days=15&forecast_days=90"
         )
 
-        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-            f1 = pool.submit(_fetch_json, u_hist)
-            f2 = pool.submit(_fetch_json, u_fcst)
-            d_hist = f1.result()
-            d_fcst = f2.result()
+        d_hist = None
+        d_fcst = None
+        try:
+            if snap:
+                time.sleep(0.25)
+            d_hist = _fetch_json(u_hist, timeout=22, retries=3)
+            time.sleep(0.25)
+            d_fcst = _fetch_json(u_fcst, timeout=22, retries=3)
+        except Exception:
+            if stale_payload is not None:
+                raw_payload = stale_payload
+            else:
+                nearby_any = _find_nearby_cached_glofas(cache_dir, lat, lon, max_km=15.0, today_only=None)
+                if nearby_any is not None:
+                    glat, glon, snap_offset_km, raw_payload = nearby_any
+                else:
+                    raise
 
-        h_times = d_hist.get("daily", {}).get("time", [])
-        h_qs = d_hist.get("daily", {}).get("river_discharge", [])
-        by_year = defaultdict(list)
-        by_ym = defaultdict(list)
-        by_mon = defaultdict(list)
-        valid_all = []
-        for t_str, q_val in zip(h_times, h_qs):
-            if q_val is None:
-                continue
-            qv = float(q_val)
-            yr = int(t_str[:4])
-            mo = int(t_str[5:7])
-            ym = t_str[:7]
-            by_year[yr].append(qv)
-            by_ym[ym].append((mo, qv))
-            by_mon[mo].append(qv)
-            valid_all.append(qv)
-
-        annual_raw = [
-            {"year": yr, "obs_q": round(sum(vs) / len(vs), 3)}
-            for yr, vs in sorted(by_year.items())
-            if len(vs) >= 60
-        ]
-        all_yms = sorted(by_ym.keys())
-        monthly_raw = [
-            {
-                "date": ym,
-                "month": by_ym[ym][0][0],
-                "q": round(sum(x[1] for x in by_ym[ym]) / len(by_ym[ym]), 3),
-            }
-            for ym in all_yms[-180:]
-        ]
-        clim_raw = [
-            {"month": m, "mean_q": round(sum(by_mon[m]) / len(by_mon[m]), 3)}
-            for m in range(1, 13)
-            if by_mon[m]
-        ]
-
-        trend_decade = 0.0
-        if len(annual_raw) >= 5:
-            xs = [r["year"] for r in annual_raw]
-            ys = [r["obs_q"] for r in annual_raw]
-            mx, my = sum(xs) / len(xs), sum(ys) / len(ys)
-            den = sum((x - mx) ** 2 for x in xs)
-            if den > 0:
-                trend_decade = round((sum((x - mx) * (y - my) for x, y in zip(xs, ys)) / den) * 10.0, 3)
-
-        f_daily = d_fcst.get("daily", {})
-        f_times = f_daily.get("time", [])
-        f_q = f_daily.get("river_discharge", [])
-        f_p25 = f_daily.get("river_discharge_p25", [])
-        f_p75 = f_daily.get("river_discharge_p75", [])
-        fcst_raw = []
-        for idx, dt_s in enumerate(f_times):
-            qv = f_q[idx] if idx < len(f_q) else None
-            if qv is None:
-                continue
-            fcst_raw.append({
-                "date": dt_s,
-                "q": round(float(qv), 3),
-                "p25": round(float(f_p25[idx]), 3) if idx < len(f_p25) and f_p25[idx] is not None else None,
-                "p75": round(float(f_p75[idx]), 3) if idx < len(f_p75) and f_p75[idx] is not None else None,
-            })
-
-        raw_payload = {
-            "source": "ECMWF GloFAS v4 (Open-Meteo Flood API)",
-            "fetched_date": today_str,
-            "grid_lat": d_hist.get("latitude", glat),
-            "grid_lon": d_hist.get("longitude", glon),
-            "elevation_m": d_hist.get("elevation"),
-            "start_year": annual_raw[0]["year"] if annual_raw else None,
-            "end_year": annual_raw[-1]["year"] if annual_raw else None,
-            "valid_years": len(annual_raw),
-            "mean_q": round(sum(valid_all) / len(valid_all), 3) if valid_all else 0.0,
-            "trend_per_decade": trend_decade,
-            "annual_series": annual_raw,
-            "monthly_recent": monthly_raw,
-            "monthly_climatology": clim_raw,
-            "forecast_series": fcst_raw,
-        }
-        with open(cache_file, "w", encoding="utf-8") as cf:
-            json.dump(raw_payload, cf, ensure_ascii=False, separators=(",", ":"))
+        if raw_payload is None and d_hist is not None and d_fcst is not None:
+            raw_payload = _build_glofas_raw_payload(d_hist, d_fcst, glat, glon, today_str)
+            cache_file = os.path.join(cache_dir, f"glofas_raw_{glat:.3f}_{glon:.3f}.json")
+            with open(cache_file, "w", encoding="utf-8") as cf:
+                json.dump(raw_payload, cf, ensure_ascii=False, separators=(",", ":"))
 
     # 2. 在内存拷贝上实时执行偏差校正，保证秒级切换参考站
     annual_series = [dict(r) for r in raw_payload.get("annual_series", [])]

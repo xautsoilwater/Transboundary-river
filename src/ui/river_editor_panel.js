@@ -1789,15 +1789,27 @@ async function loadGlofasRiverTelemetry(feat, clickCoord = null, refGrdcOverride
   try {
     const resp = await fetch(`/api/glofas_river?lat=${coord.lat.toFixed(4)}&lon=${coord.lon.toFixed(4)}&river=${encodeURIComponent(rName)}&snap=1&ref_grdc=${encodeURIComponent(refParam)}`);
     if (mySeq !== glofasFetchSeq) return;
-    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    if (!resp.ok) {
+      let errDetail = '';
+      try {
+        const errBody = await resp.json();
+        errDetail = errBody?.message || '';
+      } catch (_) {}
+      throw new Error(errDetail ? `HTTP ${resp.status}: ${errDetail}` : `HTTP ${resp.status}`);
+    }
     currentGlofasData = await resp.json();
     refreshGlofasRiverChart();
   } catch (e) {
     if (mySeq !== glofasFetchSeq) return;
     console.warn('[GloFAS] 拉取失败:', e);
     setTxt('glofasMeanQ', '暂不可用');
+    const msg = String(e?.message || '');
+    const isRateLimit = msg.includes('429') || msg.includes('Too Many Requests');
+    const tipText = isRateLimit
+      ? 'Open-Meteo 公共接口请求频次受限 (429)，请约 1 分钟后重试'
+      : 'GloFAS 实时查询超时，请稍后重试';
     if (container) {
-      container.innerHTML = `<div class="w-full h-full flex flex-col items-center justify-center gap-1.5 text-[11px] text-slate-400"><span>GloFAS 实时查询超时，请稍后重试</span><button type="button" onclick="triggerGlofasRiverLoad()" class="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-semibold">🔄 重试加载</button></div>`;
+      container.innerHTML = `<div class="w-full h-full flex flex-col items-center justify-center gap-1.5 text-[11px] text-slate-400 text-center px-2"><span>${tipText}</span><button type="button" onclick="triggerGlofasRiverLoad()" class="px-2 py-0.5 rounded bg-blue-600 hover:bg-blue-500 text-white text-[10px] font-semibold">🔄 重试加载</button></div>`;
     }
   }
 }
