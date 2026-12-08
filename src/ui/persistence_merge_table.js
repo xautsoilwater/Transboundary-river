@@ -955,7 +955,7 @@ let _currentSelectedBcode = 'ARAL';
 let _basinFilterText = '';
 
 function _getBasinListSorted() {
-  const map = window.digitalMap;
+  const map = window.digitalMap || (typeof digitalMap !== 'undefined' ? digitalMap : null);
   const feats = map?.geoData?.transboundaryBasins?.features || [];
   const items = feats.map(f => {
     const p = f.properties || {};
@@ -973,7 +973,7 @@ function _getBasinListSorted() {
       riparians: p.num_riparians || 0,
       countries: p.riparian_countries || '',
       featuredRank: featuredIdx >= 0 ? featuredIdx : 999,
-      feat
+      feat: f
     };
   });
   items.sort((a, b) => {
@@ -1058,18 +1058,18 @@ function selectFirstFilteredBasin() {
 }
 
 function selectTransboundaryBasin(bcodeOrKey) {
-  const map = window.digitalMap;
+  const map = window.digitalMap || (typeof digitalMap !== 'undefined' ? digitalMap : null);
   const panel = document.getElementById('basinDropdownPanel');
   if (panel) panel.classList.add('hidden');
 
   const keyAlias = { aral: 'ARAL', mekong: 'MEKO', indus: 'INDU', nile: 'NILE' };
-  const bcode = keyAlias[String(bcodeOrKey).toLowerCase()] || bcodeOrKey;
+  const bcode = String(keyAlias[String(bcodeOrKey).toLowerCase()] || bcodeOrKey).toUpperCase();
 
   if (typeof AppState !== 'undefined') AppState.basin = bcode;
   _currentSelectedBcode = bcode;
 
   const feats = map?.geoData?.transboundaryBasins?.features || [];
-  const target = feats.find(f => (f.properties?.bcode || '').toUpperCase() === String(bcode).toUpperCase());
+  const target = feats.find(f => (f.properties?.bcode || '').toUpperCase() === bcode);
 
   const lblEl = document.getElementById('basinSelectorLabel');
   if (target) {
