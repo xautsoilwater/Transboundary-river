@@ -11,7 +11,7 @@ import { lakeLayerMethods } from './layers/lake_layer.js';
 import { riverLayerMethods } from './layers/river_layer.js';
 import { cartoBaseLayerMethods } from './layers/carto_base_layer.js';
 import { grdcStationLayerMethods } from './layers/grdc_station_layer.js?v=20261203_v3';
-import { faoDamLayerMethods } from './layers/fao_dam_layer.js?v=20261208_v32';
+import { faoDamLayerMethods } from './layers/fao_dam_layer.js?v=20261208_v33';
 import { hydropowerLayerMethods } from './layers/hydropower_layer.js?v=20261207_v5';
 import { glacierLayerMethods } from './layers/glacier_layer.js?v=20261207_v14';
 import { renewableLayerMethods } from './layers/renewable_layer.js?v=20261207_v13';
