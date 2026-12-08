@@ -500,6 +500,9 @@ async function fetchGeodataBundleProgressive(map) {
           rivers: map.layers.rivers !== false ? fullBundle.river_network : null,
           lakes: map.layers.lakes !== false ? fullBundle.central_asia_lakes : null
         });
+        if (fullBundle.river_network && typeof window.initRiverUndoBaseline === 'function') {
+          window.initRiverUndoBaseline(fullBundle.river_network);
+        }
       }
       if (typeof initWaterSystemStylesUI === 'function') {
         initWaterSystemStylesUI();
@@ -581,6 +584,9 @@ async function initMapEngine() {
       countries: digitalMap.layers.countries !== false ? bundle.central_asia_countries : null,
       subBasins: digitalMap.layers.subBasins !== false ? bundle.sub_basins : null
     });
+    if (bundle.river_network && typeof window.initRiverUndoBaseline === 'function') {
+      window.initRiverUndoBaseline(bundle.river_network);
+    }
   }
 
   // 每次初始化均异步无缓存拉取最新 /api/grdc_stations，确保增补/合并水文站后线上零延迟同步

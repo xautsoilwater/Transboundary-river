@@ -3,30 +3,53 @@
  * @description IndexedDB/后端持久化、多选拓扑合并、水系属性总表抽屉、时间轴推演、胶囊控制坞与空间实况核对
  */
 
-// ---------- 数据持久化：自动 Gzip 压缩写回服务器磁盘并同步 IndexedDB 版本 ----------
-function persistRiversData(actionDesc = '水系数据变更') {
-  const map = window.digitalMap || digitalMap;
-  if (!map || !map.geoData || !map.geoData.rivers) return;
+// ---------- 水系操作撤销栈 (最多保留 15 步，支持按钮与 Ctrl+Z / Cmd+Z) ----------
+const _MAX_RIVER_UNDO = 15;
+window.__riverUndoStack = window.__riverUndoStack || [];
+window.__riverLastStableSnapshot = window.__riverLastStableSnapshot || null;
 
+function _cloneRiverGeoJson(fc) {
+  if (!fc || !Array.isArray(fc.features)) return null;
   try {
-    localStorage.setItem('wefe_rivers_updated_time', new Date().toISOString());
-    if (window.BASIN_GEODATA_BUNDLE) {
-      window.BASIN_GEODATA_BUNDLE.river_network = map.geoData.rivers;
-    }
-  } catch (e) {}
+    return JSON.parse(JSON.stringify(fc));
+  } catch (e) {
+    return null;
+  }
+}
 
-  // 防抖 250ms 异步 Gzip 压缩写回服务器磁盘，避免高频操作并发冲突
+function updateUndoButtonUI() {
+  const btn = document.getElementById('btnUndoRiverEdit');
+  if (!btn) return;
+  const count = (window.__riverUndoStack || []).length;
+  btn.disabled = count === 0;
+  if (count > 0) {
+    const lastDesc = window.__riverUndoStack[count - 1].desc || '上一步操作';
+    btn.title = `撤销：${lastDesc} (Cmd/Ctrl+Z)`;
+    btn.className = 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-500/15 hover:bg-amber-500/25 text-amber-700 dark:text-amber-300 border border-amber-500/30 transition flex items-center gap-0.5';
+  } else {
+    btn.title = '暂无可撤销的操作 (Cmd/Ctrl+Z)';
+    btn.className = 'px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-100 dark:bg-white/5 text-slate-400 border border-slate-200/50 dark:border-white/5 opacity-50 cursor-not-allowed transition flex items-center gap-0.5';
+  }
+}
+
+function initRiverUndoBaseline(fc) {
+  if (!fc || !Array.isArray(fc.features)) return;
+  window.__riverLastStableSnapshot = _cloneRiverGeoJson(fc);
+  updateUndoButtonUI();
+}
+
+function _writeRiversToServer(fc, actionDesc) {
   clearTimeout(window.__persistTimer);
   window.__persistTimer = setTimeout(async () => {
     try {
       let ok = false;
       if (window.WEFEStorageService?.saveRiversToServer) {
-        ok = await window.WEFEStorageService.saveRiversToServer(map.geoData.rivers);
+        ok = await window.WEFEStorageService.saveRiversToServer(fc);
       } else {
         const resp = await fetch('/api/save_rivers', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(map.geoData.rivers)
+          body: JSON.stringify(fc)
         });
         const data = await resp.json();
         ok = data.status === 'success' || data.status === 'ok';
@@ -38,6 +61,86 @@ function persistRiversData(actionDesc = '水系数据变更') {
       console.warn('[WEFE] 持久化写回服务器失败:', err);
     }
   }, 250);
+}
+
+function undoLastRiverAction() {
+  const stack = window.__riverUndoStack || [];
+  if (stack.length === 0) {
+    if (typeof showToast === 'function') showToast('暂无可撤销的水系操作', 'info');
+    return;
+  }
+  const map = window.digitalMap || digitalMap;
+  if (!map) return;
+
+  const entry = stack.pop();
+  const restored = _cloneRiverGeoJson(entry.snapshot);
+  if (!restored) return;
+
+  map.geoData.rivers = restored;
+  window.__riverLastStableSnapshot = _cloneRiverGeoJson(restored);
+  if (window.BASIN_GEODATA_BUNDLE) {
+    window.BASIN_GEODATA_BUNDLE.river_network = restored;
+  }
+  if (typeof clearRiverSelection === 'function') clearRiverSelection();
+  if (typeof map.precomputeRivers === 'function') map.precomputeRivers();
+  map.requestRender();
+  if (typeof initWaterSystemStylesUI === 'function') initWaterSystemStylesUI();
+  if (typeof buildRiverTableList === 'function') buildRiverTableList();
+
+  updateUndoButtonUI();
+  _writeRiversToServer(restored, `撤销【${entry.desc}】`);
+  if (typeof showToast === 'function') {
+    showToast(`↶ 已撤销：${entry.desc}`, 'success');
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.initRiverUndoBaseline = initRiverUndoBaseline;
+  window.undoLastRiverAction = undoLastRiverAction;
+  window.updateUndoButtonUI = updateUndoButtonUI;
+  if (!window.__wefeUndoKeyBound) {
+    window.__wefeUndoKeyBound = true;
+    window.addEventListener('keydown', e => {
+      if ((e.metaKey || e.ctrlKey) && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
+        const tag = (document.activeElement?.tagName || '').toLowerCase();
+        if (tag === 'input' || tag === 'textarea' || document.activeElement?.isContentEditable) return;
+        if ((window.__riverUndoStack || []).length > 0) {
+          e.preventDefault();
+          undoLastRiverAction();
+        }
+      }
+    });
+  }
+}
+
+// ---------- 数据持久化：自动 Gzip 压缩写回服务器磁盘并同步 IndexedDB 版本 ----------
+function persistRiversData(actionDesc = '水系数据变更') {
+  const map = window.digitalMap || digitalMap;
+  if (!map || !map.geoData || !map.geoData.rivers) return;
+
+  // 若存在上一稳定快照且与当前不同，则自动压入撤销栈
+  if (window.__riverLastStableSnapshot) {
+    window.__riverUndoStack.push({
+      desc: actionDesc,
+      snapshot: window.__riverLastStableSnapshot,
+      ts: Date.now()
+    });
+    if (window.__riverUndoStack.length > _MAX_RIVER_UNDO) {
+      window.__riverUndoStack.shift();
+    }
+  }
+  window.__riverLastStableSnapshot = _cloneRiverGeoJson(map.geoData.rivers);
+  updateUndoButtonUI();
+
+  try {
+    localStorage.setItem('wefe_rivers_updated_time', new Date().toISOString());
+    if (window.BASIN_GEODATA_BUNDLE) {
+      window.BASIN_GEODATA_BUNDLE.river_network = map.geoData.rivers;
+    }
+  } catch (e) {}
+
+  // 防抖 250ms 异步 Gzip 压缩写回服务器磁盘，避免高频操作并发冲突
+  _writeRiversToServer(map.geoData.rivers, actionDesc);
 }
 
 // 保存河流属性修改并在全域生效
