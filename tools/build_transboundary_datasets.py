@@ -7,12 +7,40 @@
 """
 
 import json
+import math
 from pathlib import Path
 from typing import Any, List
 
 ROOT = Path(__file__).resolve().parent.parent
 RAW = ROOT / "data" / "raw" / "transboundary"
 DATA = ROOT / "data"
+
+COUNTRY_ZH_MAP = {
+    "Kazakhstan": "哈萨克斯坦",
+    "Uzbekistan": "乌兹别克斯坦",
+    "Kyrgyzstan": "吉尔吉斯斯坦",
+    "Tajikistan": "塔吉克斯坦",
+    "Turkmenistan": "土库曼斯坦",
+    "Afghanistan": "阿富汗",
+    "China": "中国",
+    "Russia": "俄罗斯",
+    "Iran": "伊朗",
+    "Pakistan": "巴基斯坦",
+    "India": "印度",
+    "Mongolia": "蒙古",
+    "Azerbaijan": "阿塞拜疆",
+    "Georgia": "格鲁吉亚",
+    "Armenia": "亚美尼亚",
+}
+
+
+def _haversine_km(lon1: float, lat1: float, lon2: float, lat2: float) -> float:
+    r = 6371.0
+    p1, p2 = math.radians(lat1), math.radians(lat2)
+    dp = math.radians(lat2 - lat1)
+    dl = math.radians(lon2 - lon1)
+    a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+    return 2 * r * math.asin(math.sqrt(min(1.0, a)))
 
 
 def _simplify_ring(ring: List[List[float]], max_pts: int = 120) -> List[List[float]]:
@@ -131,21 +159,123 @@ def build_igrac_aquifers() -> None:
     print(f"Built {out_path.name}: {len(out_feats)} aquifers, {out_path.stat().st_size/1e6:.2f} MB")
 
 
-def merge_proposed_dams_into_fao_dams() -> None:
-    """将 OSU TFDD 2021 跨界规划/在建大坝合并入 data/fao_dams.geojson，以 dam_status 区分已建与规划。"""
+def merge_gdw_2024_ca_dams_and_planned() -> None:
+    """将 GDW/TFDD 2024 中亚及周边现有大坝与 TFDD 2021 规划大坝合并入 data/fao_dams.geojson。"""
     fao_path = DATA / "fao_dams.geojson"
     fao_fc = json.loads(fao_path.read_text(encoding="utf-8"))
-    # 剔除之前可能已合并过的 TFDD-PDAM 记录，保证脚本幂等可重复运行
+    # 幂等清理：保留原 FAO 2310 座基准，重新合入 GDW-DAM 与 TFDD-PDAM
     existing_feats = [
         f for f in fao_fc.get("features", [])
-        if not str((f.get("properties") or {}).get("id", "")).startswith("TFDD-PDAM-")
+        if not str((f.get("properties") or {}).get("id", "")).startswith(("TFDD-PDAM-", "GDW-DAM-"))
     ]
+    existing_pts = []
     for f in existing_feats:
         p = f.setdefault("properties", {})
         p["dam_status"] = "existing"
+        c = (f.get("geometry") or {}).get("coordinates")
+        if c and len(c) >= 2:
+            existing_pts.append((float(c[0]), float(c[1]), f))
 
+    # 1. 合入 GDW / OSU TFDD 2024 中亚及周边现有大坝 (609 座)
+    gdw_path = RAW / "tfdd_existing_dams_2024_ca.geojson"
+    gdw_added = 0
+    gdw_enriched = 0
+    if gdw_path.exists():
+        gdw_fc = json.loads(gdw_path.read_text(encoding="utf-8"))
+        gseq = 1
+        for f in gdw_fc.get("features", []):
+            geom = f.get("geometry") or {}
+            coords = geom.get("coordinates")
+            if geom.get("type") != "Point" or not coords or len(coords) < 2:
+                continue
+            lon, lat = float(coords[0]), float(coords[1])
+            p = f.get("properties") or {}
+            dname = (p.get("DAM_NAME") or p.get("RES_NAME") or "").strip()
+            rname = (p.get("RES_NAME") or "").strip()
+            if not dname or dname == " ":
+                dname = rname or f"Dam #{p.get('GDW_ID') or gseq}"
+            country = (p.get("COUNTRY") or "").strip()
+            river = (p.get("RIVER") or "").strip()
+            basin = (p.get("MAIN_BASIN") or "").strip()
+            sub_basin = (p.get("SUB_BASIN") or "").strip()
+            year_dam = p.get("YEAR_DAM")
+            year_val = int(year_dam) if year_dam and 1800 <= int(year_dam) <= 2026 else None
+            hgt = p.get("DAM_HGT_M")
+            hgt_val = round(float(hgt), 1) if hgt and float(hgt) > 0 else None
+            cap = p.get("CAP_MCM")
+            cap_val = round(float(cap), 2) if cap and float(cap) > 0 else None
+            area = p.get("AREA_SKM")
+            area_val = round(float(area), 2) if area and float(area) > 0 else None
+            mw = p.get("POWER_MW")
+            mw_val = round(float(mw), 1) if mw and float(mw) > 0 else None
+
+            purps = []
+            for col, lbl in [("USE_ELEC", "水电"), ("USE_IRRI", "灌溉"), ("USE_SUPP", "供水"), ("USE_FCON", "防洪"), ("USE_RECR", "生态/旅游")]:
+                if str(p.get(col) or "").strip() in ("Main", "Major", "Sec"):
+                    purps.append(lbl)
+            if not purps and p.get("MAIN_USE") and str(p.get("MAIN_USE")).strip():
+                purps.append(str(p.get("MAIN_USE")).strip())
+            if not purps:
+                purps = ["综合水利"]
+
+            # 空间去重（3.5 km 内视为同一座大坝，仅补充缺失属性）
+            matched = None
+            for ex_lon, ex_lat, ex_f in existing_pts:
+                if abs(ex_lon - lon) < 0.06 and abs(ex_lat - lat) < 0.06:
+                    if _haversine_km(lon, lat, ex_lon, ex_lat) < 3.5:
+                        matched = ex_f
+                        break
+            if matched is not None:
+                mp = matched["properties"]
+                if not mp.get("height_m") and hgt_val:
+                    mp["height_m"] = hgt_val
+                if not mp.get("capacity_hm3") and cap_val:
+                    mp["capacity_hm3"] = cap_val
+                if not mp.get("completed") and year_val:
+                    mp["completed"] = year_val
+                if not mp.get("mw_install") and mw_val:
+                    mp["mw_install"] = mw_val
+                gdw_enriched += 1
+                continue
+
+            new_feat = {
+                "type": "Feature",
+                "properties": {
+                    "id": f"GDW-DAM-{gseq:04d}",
+                    "name": dname,
+                    "name_zh": "",
+                    "alter_name": rname if rname and rname != dname else "",
+                    "country": country,
+                    "country_zh": COUNTRY_ZH_MAP.get(country, ""),
+                    "region": "中亚及周边" if 45 <= lon <= 88 and 34 <= lat <= 55 else "亚洲",
+                    "admin": (p.get("ADMIN_UNIT") or "").strip(),
+                    "nearest_city": (p.get("NEAR_CITY") or "").strip(),
+                    "river": river,
+                    "river_zh": "",
+                    "maj_basin": basin,
+                    "maj_basin_zh": "",
+                    "sub_basin": sub_basin,
+                    "completed": year_val,
+                    "dam_status": "existing",
+                    "height_m": hgt_val,
+                    "capacity_hm3": cap_val,
+                    "area_km2": area_val,
+                    "mw_install": mw_val,
+                    "purposes": purps,
+                    "validated": True,
+                    "notes": f"GDW_ID: {p.get('GDW_ID') or '--'} | GRanD_ID: {p.get('GRAND_ID') or '--'}",
+                    "source": "Global Dam Watch / OSU TFDD (2024)",
+                },
+                "geometry": {"type": "Point", "coordinates": [round(lon, 4), round(lat, 4)]},
+            }
+            existing_feats.append(new_feat)
+            existing_pts.append((lon, lat, new_feat))
+            gseq += 1
+            gdw_added += 1
+
+    # 2. 合入 OSU TFDD 2021 跨界规划/在建大坝
     src = json.loads((RAW / "tfdd_proposed_dams.geojson").read_text(encoding="utf-8"))
-    added = 0
+    added_planned = 0
     seq = 1
     for f in src.get("features", []):
         geom = f.get("geometry") or {}
@@ -173,7 +303,7 @@ def merge_proposed_dams_into_fao_dams() -> None:
                 "name_zh": "",
                 "alter_name": "",
                 "country": country,
-                "country_zh": "",
+                "country_zh": COUNTRY_ZH_MAP.get(country, ""),
                 "region": continent or "国际跨界流域",
                 "admin": f"跨界规划 ({status})",
                 "river": river,
@@ -196,17 +326,17 @@ def merge_proposed_dams_into_fao_dams() -> None:
             "geometry": {"type": "Point", "coordinates": [round(float(coords[0]), 4), round(float(coords[1]), 4)]},
         })
         seq += 1
-        added += 1
+        added_planned += 1
 
     fao_fc["features"] = existing_feats
     fao_path.write_text(json.dumps(fao_fc, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     old_pd = DATA / "transboundary_proposed_dams.geojson"
     if old_pd.exists():
         old_pd.unlink()
-    print(f"Merged {added} planned dams into {fao_path.name} -> total {len(existing_feats)} dams")
+    print(f"GDW 2024: +{gdw_added} new (enriched {gdw_enriched}) | Planned: +{added_planned} -> total {len(existing_feats)} dams")
 
 
 if __name__ == "__main__":
     build_tfdd_basins()
     build_igrac_aquifers()
-    merge_proposed_dams_into_fao_dams()
+    merge_gdw_2024_ca_dams_and_planned()
