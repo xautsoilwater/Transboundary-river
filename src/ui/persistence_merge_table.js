@@ -940,7 +940,186 @@ function executeAgentQuery() {
   document.getElementById('chatContainer').scrollTop = 99999;
 }
 
+const TB_BASIN_ZH_NAMES = {
+  ARAL: '咸海流域', MEKO: '澜沧江-湄公河流域', INDU: '印度河流域', NILE: '尼罗河流域',
+  GANG: '恒河-雅鲁藏布江流域', DANU: '多瑙河流域', AMZN: '亚马逊河流域', OBXX: '鄂毕河流域',
+  AMUR: '黑龙江流域', TRIM: '塔里木河流域', ILIX: '伊犁河流域', SALW: '怒江-萨尔温江流域',
+  TIGR: '底格里斯-幼发拉底河流域', CONG: '刚果河流域', ZAMB: '赞比西河流域', NIGE: '尼日尔河流域',
+  RHIN: '莱茵河流域', COLU: '哥伦比亚河流域', COLO: '科罗拉多河流域', YUKA: '育空河流域',
+  LAPT: '拉普拉塔河流域', URAL: '乌拉尔河流域', KURA: '库拉-阿拉斯河流域', CHUX: '楚河流域',
+  TALA: '塔拉斯河流域', HELM: '赫尔曼德河流域', REDR: '红河流域', TUMN: '图们江流域', YALU: '鸭绿江流域',
+};
+
+const FEATURED_BCODES = ['ARAL', 'MEKO', 'INDU', 'GANG', 'NILE', 'DANU', 'ILIX', 'TRIM', 'SALW', 'TIGR', 'AMUR', 'AMZN', 'OBXX'];
+let _currentSelectedBcode = 'ARAL';
+let _basinFilterText = '';
+
+function _getBasinListSorted() {
+  const map = window.digitalMap;
+  const feats = map?.geoData?.transboundaryBasins?.features || [];
+  const items = feats.map(f => {
+    const p = f.properties || {};
+    const bcode = p.bcode || '';
+    const zh = TB_BASIN_ZH_NAMES[bcode] || '';
+    const en = p.name || bcode;
+    const label = zh ? `${zh} (${en})` : en;
+    const featuredIdx = FEATURED_BCODES.indexOf(bcode);
+    return {
+      bcode,
+      en,
+      zh,
+      label,
+      area: Number(p.area_km2 || 0),
+      riparians: p.num_riparians || 0,
+      countries: p.riparian_countries || '',
+      featuredRank: featuredIdx >= 0 ? featuredIdx : 999,
+      feat
+    };
+  });
+  items.sort((a, b) => {
+    if (a.featuredRank !== b.featuredRank) return a.featuredRank - b.featuredRank;
+    return b.area - a.area;
+  });
+  return items;
+}
+
+function renderBasinDropdownList(query = _basinFilterText) {
+  const listEl = document.getElementById('basinOptionsList');
+  if (!listEl) return;
+  _basinFilterText = query || '';
+  const q = _basinFilterText.trim().toLowerCase();
+  const items = _getBasinListSorted();
+
+  if (items.length === 0) {
+    listEl.innerHTML = '<div class="px-2.5 py-3 text-center text-slate-400 text-[11px]">跨界流域数据加载中，请稍候…</div>';
+    return;
+  }
+
+  const matched = q
+    ? items.filter(it =>
+        it.label.toLowerCase().includes(q) ||
+        it.bcode.toLowerCase().includes(q) ||
+        it.countries.toLowerCase().includes(q)
+      )
+    : items;
+
+  if (matched.length === 0) {
+    listEl.innerHTML = `<div class="px-2.5 py-3 text-center text-slate-400 text-[11px]">未找到匹配“${_basinFilterText}”的跨界流域</div>`;
+    return;
+  }
+
+  listEl.innerHTML = matched.slice(0, 80).map(it => {
+    const isSel = it.bcode === _currentSelectedBcode;
+    const cls = isSel
+      ? 'w-full text-left px-2.5 py-1.5 rounded-lg bg-cyan-600 text-white flex items-center justify-between gap-2 transition'
+      : 'w-full text-left px-2.5 py-1.5 rounded-lg hover:bg-cyan-500/15 text-slate-700 dark:text-slate-200 flex items-center justify-between gap-2 transition';
+    const subCls = isSel ? 'text-cyan-100' : 'text-slate-400';
+    const areaTxt = it.area >= 10000 ? `${(it.area / 10000).toFixed(1)}万km²` : `${it.area}km²`;
+    return `
+      <button type="button" data-bcode="${it.bcode}" onclick="selectTransboundaryBasin('${it.bcode}')" class="${cls}">
+        <div class="min-w-0">
+          <div class="font-semibold truncate text-[11.5px]">${it.label}</div>
+          <div class="text-[9.5px] ${subCls} truncate">${it.riparians} 国共享 · ${areaTxt}</div>
+        </div>
+        ${isSel ? '<span class="text-[10px] font-bold shrink-0">✓</span>' : ''}
+      </button>
+    `;
+  }).join('');
+}
+
+function toggleBasinDropdown(ev) {
+  if (ev) ev.stopPropagation();
+  const panel = document.getElementById('basinDropdownPanel');
+  if (!panel) return;
+  const willOpen = panel.classList.contains('hidden');
+  if (willOpen) {
+    renderBasinDropdownList('');
+    const inp = document.getElementById('basinSearchInput');
+    if (inp) {
+      inp.value = '';
+      setTimeout(() => inp.focus(), 30);
+    }
+    panel.classList.remove('hidden');
+  } else {
+    panel.classList.add('hidden');
+  }
+}
+
+function filterBasinOptions(val) {
+  renderBasinDropdownList(val);
+}
+
+function selectFirstFilteredBasin() {
+  const firstBtn = document.querySelector('#basinOptionsList button[data-bcode]');
+  if (firstBtn) {
+    const bcode = firstBtn.getAttribute('data-bcode');
+    if (bcode) selectTransboundaryBasin(bcode);
+  }
+}
+
+function selectTransboundaryBasin(bcodeOrKey) {
+  const map = window.digitalMap;
+  const panel = document.getElementById('basinDropdownPanel');
+  if (panel) panel.classList.add('hidden');
+
+  const keyAlias = { aral: 'ARAL', mekong: 'MEKO', indus: 'INDU', nile: 'NILE' };
+  const bcode = keyAlias[String(bcodeOrKey).toLowerCase()] || bcodeOrKey;
+
+  if (typeof AppState !== 'undefined') AppState.basin = bcode;
+  _currentSelectedBcode = bcode;
+
+  const feats = map?.geoData?.transboundaryBasins?.features || [];
+  const target = feats.find(f => (f.properties?.bcode || '').toUpperCase() === String(bcode).toUpperCase());
+
+  const lblEl = document.getElementById('basinSelectorLabel');
+  if (target) {
+    const zh = TB_BASIN_ZH_NAMES[bcode] || '';
+    const en = target.properties?.name || bcode;
+    if (lblEl) lblEl.innerText = zh ? `${zh} (${en})` : en;
+
+    if (map) {
+      if (!map.layers.transboundaryBasins) {
+        map.layers.transboundaryBasins = true;
+        const cb = document.getElementById('layerTransboundaryBasins');
+        if (cb) cb.checked = true;
+      }
+      target._tbKind = 'basin';
+      map.selectedTransboundary = target;
+      if (typeof map.fitFeatureBoundsToScreen === 'function') {
+        map.fitFeatureBoundsToScreen(target, 0.10);
+      }
+      if (typeof window.openTransboundaryInspector === 'function') {
+        window.openTransboundaryInspector(target);
+      }
+      map.requestRender();
+    }
+    if (typeof showToast === 'function') {
+      showToast(`🌍 已定位至跨界流域：${zh ? `${zh} (${en})` : en}`, 'success');
+    }
+  }
+  renderBasinDropdownList(_basinFilterText);
+}
+
 function switchBasin(b) {
-  AppState.basin = b;
-  simulateInference();
+  selectTransboundaryBasin(b);
+}
+
+if (typeof window !== 'undefined') {
+  window.toggleBasinDropdown = toggleBasinDropdown;
+  window.filterBasinOptions = filterBasinOptions;
+  window.selectTransboundaryBasin = selectTransboundaryBasin;
+  window.selectFirstFilteredBasin = selectFirstFilteredBasin;
+  window.renderBasinDropdownList = renderBasinDropdownList;
+  window.switchBasin = switchBasin;
+
+  if (!window.__basinDropdownOutsideBound) {
+    window.__basinDropdownOutsideBound = true;
+    document.addEventListener('click', e => {
+      const wrap = document.getElementById('basinSelectorWrap');
+      const panel = document.getElementById('basinDropdownPanel');
+      if (wrap && panel && !panel.classList.contains('hidden') && !wrap.contains(e.target)) {
+        panel.classList.add('hidden');
+      }
+    });
+  }
 }

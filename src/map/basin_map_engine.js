@@ -4,7 +4,7 @@
  * 将视口微内核 (BasinDigitalMapCore)、5 大独立图层渲染器、2 大纯几何算法模块与 3 大交互编辑工具插件组装为完整引擎。
  */
 
-import { BasinDigitalMapCore } from './core/map_viewport.js?v=20261208_v32';
+import { BasinDigitalMapCore } from './core/map_viewport.js?v=20261208_v40';
 import { tileDemLayerMethods } from './layers/tile_dem_layer.js?v=20261204_v1';
 import { rasterFieldLayerMethods } from './layers/raster_field_layer.js?v=20261207_v30';
 import { lakeLayerMethods } from './layers/lake_layer.js';

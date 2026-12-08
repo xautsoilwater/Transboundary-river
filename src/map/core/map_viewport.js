@@ -1290,6 +1290,54 @@ export class BasinDigitalMapCore {
     requestAnimationFrame(anim);
   }
 
+  fitFeatureBoundsToScreen(feat, paddingRatio = 0.10) {
+    if (!feat || !feat.geometry) return;
+    const geom = feat.geometry;
+    const polys = geom.type === 'Polygon' ? [geom.coordinates] : (geom.type === 'MultiPolygon' ? geom.coordinates : []);
+    let minLon = Infinity, maxLon = -Infinity, minLat = Infinity, maxLat = -Infinity;
+    for (const poly of polys) {
+      if (!poly || !poly[0]) continue;
+      for (const pt of poly[0]) {
+        const lon = Number(pt[0]), lat = Number(pt[1]);
+        if (!Number.isFinite(lon) || !Number.isFinite(lat)) continue;
+        if (lon < minLon) minLon = lon;
+        if (lon > maxLon) maxLon = lon;
+        if (lat < minLat) minLat = lat;
+        if (lat > maxLat) maxLat = lat;
+      }
+    }
+    if (!Number.isFinite(minLon) || !Number.isFinite(minLat)) return;
+
+    const toNormX = lon => (lon + 180) / 360;
+    const toNormY = lat => {
+      const clamped = Math.max(-85, Math.min(85, lat));
+      const rad = (clamped * Math.PI) / 180;
+      return (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2;
+    };
+
+    const wxMin = toNormX(minLon), wxMax = toNormX(maxLon);
+    const wyMin = toNormY(maxLat), wyMax = toNormY(minLat);
+    const spanX = Math.max(1e-5, wxMax - wxMin);
+    const spanY = Math.max(1e-5, wyMax - wyMin);
+
+    const w = Math.max(300, this.width || window.innerWidth);
+    const h = Math.max(240, this.height || window.innerHeight);
+    const availW = w * (1 - 2 * paddingRatio);
+    const availH = h * (1 - 2 * paddingRatio);
+
+    const zoomX = Math.log2(availW / (256 * spanX));
+    const zoomY = Math.log2(availH / (256 * spanY));
+    const bestZoom = Math.max(1.8, Math.min(9.5, Math.min(zoomX, zoomY)));
+
+    const midWx = (wxMin + wxMax) * 0.5;
+    const midWy = (wyMin + wyMax) * 0.5;
+    const centerLon = midWx * 360 - 180;
+    const n = Math.PI - 2 * Math.PI * midWy;
+    const centerLat = (180 / Math.PI) * Math.atan(0.5 * (Math.exp(n) - Math.exp(-n)));
+
+    this.flyTo(centerLon, centerLat, bestZoom);
+  }
+
   requestRender() {
     this.needsRender = true;
   }
