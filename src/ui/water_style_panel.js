@@ -1828,7 +1828,7 @@ function openFaoDamInspector(feat) {
     if (p.dam_status === 'planned') {
       chips.push(`<span class="px-1.5 py-0.5 rounded bg-red-500/20 text-red-700 dark:text-red-300 text-[9px] font-semibold">🚧 规划建设 (${p.planned_status || 'Planned'})</span>`);
     } else {
-      chips.push(`<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[9px] font-semibold">✓ 已建大坝</span>`);
+      chips.push(`<span class="px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-700 dark:text-blue-300 text-[9px] font-semibold">✓ 已建大坝</span>`);
     }
     if (p.region) chips.push(`<span class="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-white/10 text-slate-600 dark:text-slate-300 text-[9px] font-medium">${p.region}</span>`);
     const scaleLbl = _getDamScaleBadge(p.capacity_hm3);

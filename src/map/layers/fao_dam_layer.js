@@ -1,7 +1,7 @@
 /**
  * @file fao_dam_layer.js
  * @description 全球与跨界水利大坝统一矢量图层（含 FAO 已建大坝 + OSU TFDD 跨界规划/在建大坝）
- * - 采用极简等腰梯形符号，仅以颜色区分建设状态：已建（翠绿 #059669）vs 规划建设（正红 #EF4444）
+ * - 采用极简等腰梯形符号，仅以颜色区分建设状态：已建（蓝色 #2563EB）vs 规划建设（红色 #EF4444）
  */
 
 function drawStandardDamSymbol(ctx, x, y, scale, isMajor, isPlanned, isSelected) {
@@ -12,7 +12,7 @@ function drawStandardDamSymbol(ctx, x, y, scale, isMajor, isPlanned, isSelected)
   if (isSelected) {
     ctx.beginPath();
     ctx.arc(0, 0, 10, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(6, 182, 212, 0.28)';
+    ctx.fillStyle = 'rgba(245, 158, 11, 0.30)';
     ctx.fill();
   }
 
@@ -25,11 +25,11 @@ function drawStandardDamSymbol(ctx, x, y, scale, isMajor, isPlanned, isSelected)
   ctx.closePath();
 
   if (isSelected) {
-    ctx.fillStyle = '#0284C7';
+    ctx.fillStyle = '#F59E0B';
   } else if (isPlanned) {
     ctx.fillStyle = '#EF4444';
   } else {
-    ctx.fillStyle = isMajor ? '#047857' : '#059669';
+    ctx.fillStyle = isMajor ? '#1D4ED8' : '#2563EB';
   }
   ctx.fill();
   ctx.strokeStyle = '#FFFFFF';

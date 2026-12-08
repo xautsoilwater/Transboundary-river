@@ -161,9 +161,9 @@ def merge_proposed_dams_into_fao_dams() -> None:
         mw = p.get("MW_Install")
         status = (p.get("STATUS") or "Planned").strip()
 
-        purp = "水电规划开发"
+        purp = ["水电", "规划建设"]
         if mw is not None and float(mw or 0) > 0:
-            purp = f"水电规划开发 ({float(mw):g} MW)"
+            purp = ["水电", f"装机 {float(mw):g} MW"]
 
         existing_feats.append({
             "type": "Feature",
