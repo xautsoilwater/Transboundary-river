@@ -1037,27 +1037,11 @@ function toggleMapLayer(layer) {
   if (layer === 'transboundaryAquifers') {
     digitalMap.layers.transboundaryAquifers = isVisible;
     if (isVisible && !digitalMap.geoData.transboundaryAquifers) {
-      fetch('data/transboundary_aquifers.geojson?v=20261208_v31')
+      fetch('data/transboundary_aquifers.geojson?v=20261208_v32')
         .then(res => res.ok ? res.json() : null)
         .then(data => {
           if (data && Array.isArray(data.features)) {
             digitalMap.geoData.transboundaryAquifers = data;
-            digitalMap.requestRender();
-          }
-        })
-        .catch(() => {});
-    } else if (!isVisible && typeof closeTransboundaryInspector === 'function') {
-      closeTransboundaryInspector();
-    }
-  }
-  if (layer === 'proposedDams') {
-    digitalMap.layers.proposedDams = isVisible;
-    if (isVisible && !digitalMap.geoData.proposedDams) {
-      fetch('data/transboundary_proposed_dams.geojson?v=20261208_v31')
-        .then(res => res.ok ? res.json() : null)
-        .then(data => {
-          if (data && Array.isArray(data.features)) {
-            digitalMap.geoData.proposedDams = data;
             digitalMap.requestRender();
           }
         })
@@ -1841,9 +1825,15 @@ function openFaoDamInspector(feat) {
 
   if (badgesEl) {
     const chips = [];
+    if (p.dam_status === 'planned') {
+      chips.push(`<span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-700 dark:text-rose-300 text-[9px] font-semibold">🚧 规划建设 (${p.planned_status || 'Planned'})</span>`);
+    } else {
+      chips.push(`<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[9px] font-semibold">✓ 已建大坝</span>`);
+    }
     if (p.region) chips.push(`<span class="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-white/10 text-slate-600 dark:text-slate-300 text-[9px] font-medium">${p.region}</span>`);
     const scaleLbl = _getDamScaleBadge(p.capacity_hm3);
     if (scaleLbl) chips.push(`<span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-700 dark:text-amber-300 text-[9px] font-semibold">${scaleLbl}</span>`);
+    if (p.mw_install) chips.push(`<span class="px-1.5 py-0.5 rounded bg-orange-500/20 text-orange-700 dark:text-orange-300 text-[9px] font-semibold">⚡ ${Number(p.mw_install).toLocaleString()} MW</span>`);
     const isShared = /shared|joint/i.test(`${p.admin || ''} ${p.notes || ''}`);
     if (isShared) chips.push(`<span class="px-1.5 py-0.5 rounded bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 text-[9px] font-semibold">🌐 跨界共享</span>`);
     if (p.validated) chips.push(`<span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[9px] font-semibold">✓ FAO核验</span>`);
@@ -1872,16 +1862,20 @@ function openFaoDamInspector(feat) {
       const yiM3 = p.capacity_hm3 / 100.0;
       const yiStr = yiM3 >= 10 ? yiM3.toFixed(1) : (yiM3 >= 0.1 ? yiM3.toFixed(2) : yiM3.toFixed(3));
       capEl.innerText = `${yiStr} 亿 m³`;
+    } else if (p.mw_install) {
+      capEl.innerText = `装机 ${Number(p.mw_install).toLocaleString()} MW`;
     } else {
       capEl.innerText = '--';
     }
   }
   if (yaEl) {
-    if (p.completed) {
+    if (p.dam_status === 'planned') {
+      yaEl.innerText = `规划建设 (${p.planned_status || 'Planned'})`;
+    } else if (p.completed) {
       const age = Math.max(0, new Date().getFullYear() - Number(p.completed));
       yaEl.innerText = `${p.completed} 年 (运行 ${age} 年)`;
     } else {
-      yaEl.innerText = '--';
+      yaEl.innerText = '已建成';
     }
   }
   if (hEl) {

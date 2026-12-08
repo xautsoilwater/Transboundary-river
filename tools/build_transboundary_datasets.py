@@ -131,36 +131,82 @@ def build_igrac_aquifers() -> None:
     print(f"Built {out_path.name}: {len(out_feats)} aquifers, {out_path.stat().st_size/1e6:.2f} MB")
 
 
-def build_proposed_dams() -> None:
+def merge_proposed_dams_into_fao_dams() -> None:
+    """将 OSU TFDD 2021 跨界规划/在建大坝合并入 data/fao_dams.geojson，以 dam_status 区分已建与规划。"""
+    fao_path = DATA / "fao_dams.geojson"
+    fao_fc = json.loads(fao_path.read_text(encoding="utf-8"))
+    # 剔除之前可能已合并过的 TFDD-PDAM 记录，保证脚本幂等可重复运行
+    existing_feats = [
+        f for f in fao_fc.get("features", [])
+        if not str((f.get("properties") or {}).get("id", "")).startswith("TFDD-PDAM-")
+    ]
+    for f in existing_feats:
+        p = f.setdefault("properties", {})
+        p["dam_status"] = "existing"
+
     src = json.loads((RAW / "tfdd_proposed_dams.geojson").read_text(encoding="utf-8"))
-    out_feats = []
+    added = 0
+    seq = 1
     for f in src.get("features", []):
         geom = f.get("geometry") or {}
         coords = geom.get("coordinates")
         if geom.get("type") != "Point" or not coords or len(coords) < 2:
             continue
         p = f.get("properties") or {}
-        out_feats.append({
+        name = (p.get("Name") or "Unnamed Proposed Dam").strip()
+        country = (p.get("Country") or "").strip()
+        river = (p.get("River") or "").strip()
+        basin = (p.get("TB_River_B") or "").strip()
+        continent = (p.get("Continent") or "").strip()
+        mw = p.get("MW_Install")
+        status = (p.get("STATUS") or "Planned").strip()
+
+        purp = "水电规划开发"
+        if mw is not None and float(mw or 0) > 0:
+            purp = f"水电规划开发 ({float(mw):g} MW)"
+
+        existing_feats.append({
             "type": "Feature",
             "properties": {
-                "name": (p.get("Name") or "Unnamed Proposed Dam").strip(),
-                "country": (p.get("Country") or "").strip(),
-                "continent": (p.get("Continent") or "").strip(),
-                "river": (p.get("River") or "").strip(),
-                "basin": (p.get("TB_River_B") or "").strip(),
-                "mw": p.get("MW_Install"),
-                "status": (p.get("STATUS") or "Planned").strip(),
-                "year": "2021 (OSU TFDD)",
+                "id": f"TFDD-PDAM-{seq:04d}",
+                "name": name,
+                "name_zh": "",
+                "alter_name": "",
+                "country": country,
+                "country_zh": "",
+                "region": continent or "国际跨界流域",
+                "admin": f"跨界规划 ({status})",
+                "river": river,
+                "river_zh": "",
+                "maj_basin": basin,
+                "maj_basin_zh": "",
+                "sub_basin": "",
+                "completed": None,
+                "dam_status": "planned",
+                "planned_status": status,
+                "mw_install": float(mw) if mw is not None else None,
+                "height_m": None,
+                "capacity_hm3": None,
+                "area_km2": None,
+                "purposes": purp,
+                "validated": False,
+                "notes": f"所属跨界流域: {basin or '--'} | 建设状态: {status}",
                 "source": "OSU TFDD Proposed Dams (2021)",
             },
             "geometry": {"type": "Point", "coordinates": [round(float(coords[0]), 4), round(float(coords[1]), 4)]},
         })
-    out_path = DATA / "transboundary_proposed_dams.geojson"
-    out_path.write_text(json.dumps({"type": "FeatureCollection", "features": out_feats}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
-    print(f"Built {out_path.name}: {len(out_feats)} proposed dams, {out_path.stat().st_size/1e6:.2f} MB")
+        seq += 1
+        added += 1
+
+    fao_fc["features"] = existing_feats
+    fao_path.write_text(json.dumps(fao_fc, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    old_pd = DATA / "transboundary_proposed_dams.geojson"
+    if old_pd.exists():
+        old_pd.unlink()
+    print(f"Merged {added} planned dams into {fao_path.name} -> total {len(existing_feats)} dams")
 
 
 if __name__ == "__main__":
     build_tfdd_basins()
     build_igrac_aquifers()
-    build_proposed_dams()
+    merge_proposed_dams_into_fao_dams()

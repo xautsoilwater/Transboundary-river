@@ -1,54 +1,40 @@
 /**
  * @file fao_dam_layer.js
- * @description 联合国 FAO AQUAMAPS 亚洲/中亚官方水坝矢量图层
- * - 采用国际水利制图规范水坝符号：上窄下宽梯形重力坝体 + 坝顶闸墩溢洪齿 + 蓄水基线
+ * @description 全球与跨界水利大坝统一矢量图层（含 FAO 已建大坝 + OSU TFDD 跨界规划/在建大坝）
+ * - 采用极简等腰梯形符号，仅以颜色区分建设状态：已建（深琥珀 #D97706）vs 规划建设（鲜玫红 #E11D48）
  */
 
-function drawStandardDamSymbol(ctx, x, y, scale, isMajor, isSelected) {
+function drawStandardDamSymbol(ctx, x, y, scale, isMajor, isPlanned, isSelected) {
   ctx.save();
   ctx.translate(x, y);
   ctx.scale(scale, scale);
 
-  // 1. 选中状态脉冲光晕
   if (isSelected) {
     ctx.beginPath();
-    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.arc(0, 0, 10, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(6, 182, 212, 0.28)';
     ctx.fill();
   }
 
-  // 2. 规范重力坝梯形坝体 + 顶部三闸墩轮廓 (以 (0,0) 为几何中心)
-  // 坝顶 y=-5 (含闸墩顶部 y=-7), 坝底 y=+5, 顶半宽 5.5, 底半宽 8.5
+  // 极简统一等腰梯形大坝断面（上窄下宽，紧凑清晰）
   ctx.beginPath();
-  ctx.moveTo(-8.5, 5);     // 左坝趾
-  ctx.lineTo(-5.5, -4);    // 左坝肩
-  ctx.lineTo(-5.5, -6.8);  // 左闸墩顶
-  ctx.lineTo(-3.2, -6.8);
-  ctx.lineTo(-3.2, -4);    // 左溢洪孔底
-  ctx.lineTo(-1.1, -4);
-  ctx.lineTo(-1.1, -6.8);  // 中闸墩顶
-  ctx.lineTo(1.1, -6.8);
-  ctx.lineTo(1.1, -4);     // 右溢洪孔底
-  ctx.lineTo(3.2, -4);
-  ctx.lineTo(3.2, -6.8);   // 右闸墩顶
-  ctx.lineTo(5.5, -6.8);
-  ctx.lineTo(5.5, -4);     // 右坝肩
-  ctx.lineTo(8.5, 5);      // 右坝趾
+  ctx.moveTo(-5.2, 3.8);
+  ctx.lineTo(-3.0, -3.8);
+  ctx.lineTo(3.0, -3.8);
+  ctx.lineTo(5.2, 3.8);
   ctx.closePath();
 
-  ctx.fillStyle = isSelected ? '#0284C7' : (isMajor ? '#B45309' : '#D97706');
+  if (isSelected) {
+    ctx.fillStyle = '#0284C7';
+  } else if (isPlanned) {
+    ctx.fillStyle = '#E11D48';
+  } else {
+    ctx.fillStyle = isMajor ? '#B45309' : '#D97706';
+  }
   ctx.fill();
   ctx.strokeStyle = '#FFFFFF';
-  ctx.lineWidth = isSelected ? 1.8 : 1.3;
+  ctx.lineWidth = isSelected ? 1.5 : 1.05;
   ctx.lineJoin = 'round';
-  ctx.stroke();
-
-  // 3. 坝体内部水流/蓄水基线标识 (强化工程结构辨识度)
-  ctx.beginPath();
-  ctx.moveTo(-6.2, 2.2);
-  ctx.lineTo(6.2, 2.2);
-  ctx.strokeStyle = isSelected ? '#BAE6FD' : '#FEF3C7';
-  ctx.lineWidth = 1.1;
   ctx.stroke();
 
   ctx.restore();
@@ -56,7 +42,7 @@ function drawStandardDamSymbol(ctx, x, y, scale, isMajor, isSelected) {
 
 export const faoDamLayerMethods = {
   /**
-   * 在地图上绘制 FAO 亚洲水坝图层
+   * 在地图上绘制水利大坝统一图层（已建 + 规划）
    */
   drawFaoDams() {
     if (!this.geoData.faoDams || !this.geoData.faoDams.features || !this.geoData.faoDams.features.length) {
@@ -71,14 +57,15 @@ export const faoDamLayerMethods = {
       if (!feat.geometry || feat.geometry.type !== 'Point') continue;
       const [lon, lat] = feat.geometry.coordinates;
       const pt = this.lonLatToScreen(lon, lat);
-      if (pt.x < -24 || pt.x > this.width + 24 || pt.y < -24 || pt.y > this.height + 24) continue;
+      if (pt.x < -20 || pt.x > this.width + 20 || pt.y < -20 || pt.y > this.height + 20) continue;
 
       const p = feat.properties || {};
       const isSelected = selectedId && p.id === selectedId;
-      const isMajor = (p.capacity_hm3 || 0) >= 1000;
-      const scale = isSelected ? 1.15 : (isMajor ? 0.92 : 0.72);
+      const isPlanned = p.dam_status === 'planned';
+      const isMajor = (p.capacity_hm3 || 0) >= 1000 || (p.mw_install || 0) >= 500;
+      const scale = isSelected ? 1.25 : (isMajor ? 1.05 : 0.88);
 
-      drawStandardDamSymbol(ctx, pt.x, pt.y, scale, isMajor, isSelected);
+      drawStandardDamSymbol(ctx, pt.x, pt.y, scale, isMajor, isPlanned, isSelected);
     }
 
     ctx.restore();

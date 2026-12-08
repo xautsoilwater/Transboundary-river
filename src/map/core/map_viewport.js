@@ -102,7 +102,6 @@ export class BasinDigitalMapCore {
       playas: null,
       transboundaryBasins: null,
       transboundaryAquifers: null,
-      proposedDams: null,
       irrigation: null,
       aralSea: null,
       lakes: null,
@@ -150,7 +149,6 @@ export class BasinDigitalMapCore {
       playas: true,
       transboundaryBasins: true,
       transboundaryAquifers: false,
-      proposedDams: true,
       aralSea: false
     };
 
@@ -1149,20 +1147,6 @@ export class BasinDigitalMapCore {
       }
     }
 
-    // 3.6 拾取跨界规划大坝点位 (OSU TFDD 2021)
-    if (!picked && this.geoData.proposedDams && this.layers.proposedDams && typeof this.pickProposedDam === 'function') {
-      const pdHit = this.pickProposedDam(mx, my);
-      if (pdHit) {
-        this.selectedTransboundary = pdHit;
-        this.requestRender();
-        if (window.openTransboundaryInspector) {
-          const rect = this.canvas ? this.canvas.getBoundingClientRect() : { left: 0, top: 0 };
-          window.openTransboundaryInspector(pdHit, rect.left + mx, rect.top + my);
-        }
-        return;
-      }
-    }
-
     // 3.7 拾取跨界含水层 (IGRAC 2025) 或跨界流域 (TFDD 2024)
     if (!picked && this.geoData.transboundaryAquifers && this.layers.transboundaryAquifers && typeof this.pickTransboundaryAquifer === 'function') {
       const aqHit = this.pickTransboundaryAquifer(mx, my);
@@ -1366,11 +1350,8 @@ export class BasinDigitalMapCore {
     // 7.7 关键水利大坝枢纽与跨国过境水文站
     if (this.layers.nodes) this.drawHydraulicNodes();
 
-    // 7.7.0 🏗️ 联合国 FAO 亚洲/中亚官方水坝点位图层
+    // 7.7.0 🏗️ 水利大坝统一点位图层 (已建 + 规划)
     if (this.layers.faoDams && typeof this.drawFaoDams === 'function') this.drawFaoDams();
-
-    // 7.7.0a 🔶 OSU TFDD 跨界河流规划与在建水电大坝
-    if (this.layers.proposedDams && typeof this.drawProposedDams === 'function') this.drawProposedDams();
 
     // 7.7.0b ⚡ 全球水电站矢量图层 (WRI)
     if (this.layers.hydropower && typeof this.drawHydropower === 'function') this.drawHydropower();

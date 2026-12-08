@@ -414,7 +414,6 @@ function applyCloudUserStateToApp(cloudState, map) {
       playas: 'layerPlayas',
       transboundaryBasins: 'layerTransboundaryBasins',
       transboundaryAquifers: 'layerTransboundaryAquifers',
-      proposedDams: 'layerProposedDams',
       aralSea: 'layerAralSea',
       riverLabels: 'layerRiverLabels',
       countryLabels: 'layerCountryLabels'
@@ -685,21 +684,12 @@ async function initMapEngine() {
     })
     .catch(() => {});
 
-  // 异步拉取 OSU TFDD 全球跨界河流流域 (313 处) 与规划大坝 (1,827 座)
-  fetch('data/transboundary_basins.geojson?v=20261208_v31')
+  // 异步拉取 OSU TFDD 全球跨界河流流域 (313 处)
+  fetch('data/transboundary_basins.geojson?v=20261208_v32')
     .then(r => r.ok ? r.json() : null)
     .then(fc => {
       if (fc && Array.isArray(fc.features)) {
         digitalMap.geoData.transboundaryBasins = fc;
-        digitalMap.requestRender();
-      }
-    })
-    .catch(() => {});
-  fetch('data/transboundary_proposed_dams.geojson?v=20261208_v31')
-    .then(r => r.ok ? r.json() : null)
-    .then(fc => {
-      if (fc && Array.isArray(fc.features)) {
-        digitalMap.geoData.proposedDams = fc;
         digitalMap.requestRender();
       }
     })
