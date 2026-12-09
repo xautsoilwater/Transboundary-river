@@ -406,7 +406,12 @@ function setRiverDatasetFilterUI(filter) {
   if (!map) return;
   map.setRiverDatasetFilter(filter);
   updateDatasetFilterButtons(filter);
-  const nameMap = { all: '全部水系 (rivers1 + rivers2)', rivers1: '仅加载 rivers1 (中亚流网)', rivers2: '仅加载 rivers2 (骨干命名水系)' };
+  const nameMap = {
+    all: '全部水系 (区域 + 全球)',
+    rivers1: '仅加载 rivers1 (中亚主水网)',
+    rivers2: '仅加载 rivers2 (骨干命名水系)',
+    global_ne10m: '仅加载 全球1-2级水系 (Natural Earth 10m)'
+  };
   showToast(`已切换水系图层数据源: ${nameMap[filter] || filter}`, 'info');
 }
 
@@ -414,6 +419,7 @@ function updateDatasetFilterButtons(filter) {
   const bAll = document.getElementById('btnFilterDsAll');
   const bR1 = document.getElementById('btnFilterDsR1');
   const bR2 = document.getElementById('btnFilterDsR2');
+  const bGlobal = document.getElementById('btnFilterDsGlobal');
   if (!bAll || !bR1 || !bR2) return;
 
   const activeClass = 'px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-600 text-white shadow-sm transition';
@@ -422,6 +428,7 @@ function updateDatasetFilterButtons(filter) {
   bAll.className = (filter === 'all') ? activeClass : inactiveClass;
   bR1.className = (filter === 'rivers1') ? activeClass : inactiveClass;
   bR2.className = (filter === 'rivers2') ? activeClass : inactiveClass;
+  if (bGlobal) bGlobal.className = (filter === 'global_ne10m') ? activeClass : inactiveClass;
 }
 
 function onRiverLevelVisibilityChange(order, visible) {

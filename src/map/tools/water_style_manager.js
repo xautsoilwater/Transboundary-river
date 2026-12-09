@@ -1,7 +1,7 @@
 /** * @file water_style_manager.js * @description 水系 1~5 级显隐/线宽/颜色/水文属性批量透传、隐藏水系检测与恢复、持久化导出管理器 */
 export const waterStyleManagerMethods = {
   setRiverDatasetFilter(filter = 'all') {
-    this.riverDatasetFilter = (filter === 'rivers1' || filter === 'rivers2') ? filter : 'all';
+    this.riverDatasetFilter = (filter === 'rivers1' || filter === 'rivers2' || filter === 'global_ne10m') ? filter : 'all';
     this.saveWaterStylesToStorage();
     this.requestRender();
   },
