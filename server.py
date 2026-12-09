@@ -718,21 +718,35 @@ class CustomRequestHandler(http.server.SimpleHTTPRequestHandler):
                     geojson_path = os.path.join(DATA_DIR, 'river_network.geojson')
                     incoming_feats = rivers_json.get('features', [])
                     has_secondary = any(int((f.get('properties') or {}).get('order') or 4) >= 3 for f in incoming_feats)
-                    if not has_secondary and os.path.exists(geojson_path):
+                    has_global = any((f.get('properties') or {}).get('dataset') == 'global_ne10m' for f in incoming_feats)
+                    if (not has_secondary or not has_global) and os.path.exists(geojson_path):
                         try:
                             with open(geojson_path, 'r', encoding='utf-8') as ef:
                                 existing = json.load(ef)
-                            existing_sec = [f for f in existing.get('features', []) if int((f.get('properties') or {}).get('order') or 4) >= 3]
-                            if existing_sec:
-                                existing_ids = {str((f.get('properties') or {}).get('id') or f.get('id') or '') for f in incoming_feats}
-                                merged_feats = list(incoming_feats) + [
-                                    f for f in existing_sec
-                                    if str((f.get('properties') or {}).get('id') or f.get('id') or '') not in existing_ids
-                                ]
-                                rivers_json['features'] = merged_feats
-                                print(f"[API Guard] 检测到前端仅提交了骨干干流，已自动保留磁盘 {len(existing_sec)} 条 3~5 级支流！")
+                            existing_feats = existing.get('features', [])
+                            existing_ids = {str((f.get('properties') or {}).get('id') or f.get('id') or '') for f in incoming_feats}
+                            merged_feats = list(incoming_feats)
+                            if not has_secondary:
+                                existing_sec = [f for f in existing_feats if int((f.get('properties') or {}).get('order') or 4) >= 3]
+                                if existing_sec:
+                                    for f in existing_sec:
+                                        fid = str((f.get('properties') or {}).get('id') or f.get('id') or '')
+                                        if fid not in existing_ids:
+                                            merged_feats.append(f)
+                                            existing_ids.add(fid)
+                                    print(f"[API Guard] 已自动保留磁盘 {len(existing_sec)} 条 3~5 级支流！")
+                            if not has_global and not rivers_json.get('allow_delete_global'):
+                                existing_global = [f for f in existing_feats if (f.get('properties') or {}).get('dataset') == 'global_ne10m']
+                                if existing_global:
+                                    for f in existing_global:
+                                        fid = str((f.get('properties') or {}).get('id') or f.get('id') or '')
+                                        if fid not in existing_ids:
+                                            merged_feats.append(f)
+                                            existing_ids.add(fid)
+                                    print(f"[API Guard] 已自动保留磁盘 {len(existing_global)} 条全球1-2级河流！")
+                            rivers_json['features'] = merged_feats
                         except Exception as ge:
-                            print(f"[API Guard] 保留次级支流检查异常: {ge}")
+                            print(f"[API Guard] 保留水系检查异常: {ge}")
                     atomic_write_json(geojson_path, rivers_json)
                     invalidate_bundle_cache()
                 _ensure_bundle_cache()
